@@ -6,11 +6,13 @@ Most work happens on the router via SSH, not in this tree.
 
 ## The one rule that cannot be broken
 
-**Never flash or sysupgrade this router with an official OpenWrt image.**
-The device has ESMT NAND (OOB 64); OpenWrt hardcodes `nand-ecc-strength=8`
-(openwrt/openwrt#26663). Official images brick it — `sysupgrade` reports
-success, then it boot loops. Every image must be ECC-patched first, and
-upgrades follow `docs/firmware-upgrade.md` (never LuCI's flash dialog or
+**Never flash or sysupgrade this router with an unverified official OpenWrt
+image.** The device has ESMT NAND (OOB 64); OpenWrt hardcodes
+`nand-ecc-strength=8` (openwrt/openwrt#26663). Official images brick it —
+`sysupgrade` reports success, then it boot loops. Every image is
+ECC-patched first AND each upgrade starts by re-checking whether the
+upstream bugs are actually fixed before re-applying workarounds — see
+`docs/firmware-upgrade.md` §1 and §6 (never LuCI's flash dialog or
 attended sysupgrade).
 
 ## Read these before acting
@@ -25,6 +27,27 @@ attended sysupgrade).
 - `docs/wan-phy-bug.md` — WAN port CPU-link bug (openwrt#24696/#26157):
   symptom, qca8k rebind workaround in /etc/rc.local, removal test
 - `docs/apk-tunnel.md` — installing packages without WAN internet
+
+## Release policy (backup of binaries)
+
+Binaries never go into git, but every firmware version that runs (or ran)
+on the device is archived in a **private GitHub Release**, so a dead PC
+never strands the device. Full runbook — taxonomy, per-upgrade decision
+matrix (ECC patch and WAN fix: check upstream, keep or drop), release
+creation commands and notes template — lives in **`docs/release-policy.md`**.
+Summary:
+
+- `stock-backup-YYYY-MM-DD` — immutable, created ONCE from the pre-flash
+  NAND dump (already exists: 2026-11-28). Never recreate or overwrite.
+- `openwrt-<rev>` — created after every **successful** firmware upgrade,
+  by step 7 of `firmware-upgrade.md`: the exact image flashed, sha256 +
+  workaround status (applied/dropped and why) in the notes.
+- The repo and its releases MUST stay private forever: the stock dump
+  contains `bdata` (SN, miot_key) and `0ART`. Before ever making the repo
+  public, delete all releases.
+- Rationale: workarounds (ECC patch, WAN PHY fix) are re-evaluated at
+  each upgrade, but while the bugs persist the images themselves are
+  device-specific artifacts — keep the last known good one downloadable.
 
 ## Environment gotchas (host PC)
 
@@ -49,4 +72,5 @@ attended sysupgrade).
 - A correct image patch changes exactly 25 bytes
 - Healthy boot: `dmesg | grep -ci "ecc error"` returns 0
 - `backups/` (137 MB NAND dump) and `firmware/` (30 MB) are gitignored
-  on purpose — record sha256 + procedure, never commit binaries
+  on purpose — record sha256 + procedure in git, binaries live in
+  private GitHub Releases (see Release policy above)

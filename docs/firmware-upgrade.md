@@ -128,6 +128,34 @@ tracking and removal tests:
 When both are fixed upstream, delete the workaround files and the
 corresponding doc sections — they exist only for as long as the bugs do.
 
+## 7. Archive the flashed image in a release
+
+After §1–§6 pass, create the `openwrt-<rev>` private release with the
+exact image that was flashed and the workaround outcomes (applied or
+dropped, with upstream bug status). Commands and notes template:
+`docs/release-policy.md` — this also records the decision matrix filled
+during §1 and §6, so each release documents whether the next upgrade can
+drop a workaround.
+
+## 7. Archive the flashed image as a private release (every upgrade)
+
+After §5 and §6 pass, publish the exact image that is now running as
+`openwrt-<rev>` (rev from `ubus call system board`), so there is always a
+remotely downloadable last-known-good (see "Release policy" in AGENTS.md):
+
+```sh
+sha256sum sysupgrade-patched.bin          # put this in the release notes
+gh release create "openwrt-<rev>" --title "OpenWrt <rev> (ECC-patched)" \
+  --notes "Image actually flashed on 2026-XX-XX. sha256: <hash>.
+  Workarounds carried: <ECC patch / WAN rc.local fix / none — fixed upstream>." \
+  sysupgrade-patched.bin
+```
+
+If the upgrade fixed a carried bug (§6), say so in the notes and delete
+the corresponding workaround from the repo — future agents should not
+re-apply it blindly. The stock-backup release is immutable and must
+never be touched.
+
 Boot loop instead? Do not keep power-cycling; the router may flip
 `flag_boot_rootfs` on failed boots. Boot into U-Boot (hold Reset + power
 ~20 s) and follow recovery in `flash-procedure.md` / `esmt-evidence.md` §8.
