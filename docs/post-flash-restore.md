@@ -115,15 +115,13 @@ Verify: with internet up, `cat /sys/class/leds/yellow:power/brightness` = 0
 With WAN working, direct:
 ```sh
 ssh root@192.168.0.1 'apk add luci uhttpd uhttpd-mod-ubus sqm-scripts \
-  luci-app-sqm adblock luci-app-adblock tailscale \
-  luci-app-tailscale-community nlbwmon luci-app-nlbwmon \
+  luci-app-sqm adblock luci-app-adblock nlbwmon luci-app-nlbwmon \
   luci-app-statistics luci-lib-chartjs luci-theme-material'
 ```
 (exact names verified against the running image 2026-11-29; the LuCI
 frontends are separate packages from the services — `sqm` alone installs
-no UI). No WAN (fix failed)? Fallback pattern: `apk-tunnel.md`. LuCI
-absent from snapshot images is normal — that's why uhttpd/luci are
-first.
+no UI. Tailscale was removed on purpose 2026-11-29, do not reinstall.)
+No WAN (fix failed)? Fallback pattern: `apk-tunnel.md`.
 
 ## 7. Final verification (in this order)
 
