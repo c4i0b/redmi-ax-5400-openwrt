@@ -123,6 +123,19 @@ frontends are separate packages from the services — `sqm` alone installs
 no UI. Tailscale was removed on purpose 2026-11-29, do not reinstall.)
 No WAN (fix failed)? Fallback pattern: `apk-tunnel.md`.
 
+**After installing adblock, set its startup trigger (required here):**
+
+```sh
+uci set adblock.global.adb_trigger='wan'
+uci commit adblock
+```
+
+Not empty and not 'lan': with no trigger adblock starts at boot+5 s —
+before this router's WAN exists (~35-40 s, qca8k fix); with 'lan' it
+triggers on br-lan ifup, also pre-internet. Both load an EMPTY
+blocklist at every cold boot. 'wan' fires exactly at DHCP completion
+(when internet actually exists) — and it is the package default.
+
 ## 7. Final verification (in this order)
 
 1. Reboot test — the WAN fix must fire by itself if installed:

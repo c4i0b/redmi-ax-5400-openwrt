@@ -26,12 +26,12 @@ Pending/TODO:
       ~640-720 Mbps with offload; SQM requires DISABLING flow offloading
       and will cap throughput lower — decide latency vs raw speed first)
 - [x] Activate AdBlock — done 2026-11-29: feeds adguard + adguard_tracking
-      + certpl (~379k domains). `adb_trigger='wan'` (was 'lan' — wrong:
-      br-lan ifup fires pre-WAN, list loaded EMPTY at every boot until
-      manual reload; wan ifup on this router happens after the qca8k
-      fix, ~35-40 s in — exactly when internet exists). Cost: dnsmasq
-      ~30 MB RSS (the 8.6 MB aggregated adb_list.overall). If memory
-      gets tight, dropping adguard_tracking is the big lever (~20 MB).
+      + certpl (~379k domains). `adb_trigger='wan'` — MANDATORY on this
+      router (re-applied after manual removal; empty or 'lan' both start
+      adblock before the WAN exists → empty blocklist at every cold
+      boot, proven in boot log). Cost: dnsmasq ~30 MB RSS (the 8.6 MB
+      aggregated adb_list.overall). If memory gets tight, dropping
+      adguard_tracking is the big lever (~20 MB).
       Blocking covers ALL clients using the router DNS (wired + both
       SSIDs). Kept vanilla: no firewall DNS-redirect — devices with
       hardcoded DNS (e.g. 8.8.8.8) simply bypass the blocking, by
