@@ -23,6 +23,9 @@ attended sysupgrade).
   (U-Boot: hold Reset + power ~20 s; write to slot 0 at 0xA80000)
 - `docs/firmware-upgrade.md` — the ONLY safe way to upgrade firmware
   (download → ECC patch → verify 25 bytes + DTB hashes → sysupgrade -n -F)
+- `docs/post-flash-restore.md` — ordered runbook for EVERYTHING a flash
+  wipes (root password, WAN fix, flow offloading, netcheck-led, config,
+  packages); covers both upgrade and fresh install paths
 - `docs/current-state.md` — device config, deliberate choices, TODOs
 - `docs/wan-phy-bug.md` — WAN port CPU-link bug (openwrt#24696/#26157):
   symptom, qca8k rebind workaround in /etc/rc.local, removal test

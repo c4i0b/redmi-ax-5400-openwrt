@@ -34,8 +34,10 @@ Performed 2026-11-28. Host OS: Linux PC (`caio`), internet via phone hotspot
    sysupgrade -n -F /tmp/fw.bin
    ```
    Boot loop at this point = ECC patch wrong or partitions not erased.
-7. **Post-install**: set LAN IP, install LuCI (`apk add uhttpd luci`) —
-   snapshot images ship without a web UI.
+7. **Post-install**: follow **`docs/post-flash-restore.md`** top to bottom
+   (root password, WAN PHY fix, flow offloading, netcheck-led, base
+   config, LuCI + plugins, reboot test). Snapshot images ship without a
+   web UI — step 6 of that runbook installs LuCI.
 8. **Reboot test** before declaring success: config must survive.
 
 ## Recovery from brick

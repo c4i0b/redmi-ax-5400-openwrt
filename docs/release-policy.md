@@ -38,8 +38,9 @@ drop them safely.
 
 ## Creating an `openwrt-<rev>` release
 
-After `firmware-upgrade.md` §1–§6 pass (flash succeeded, boot verified,
-workarounds re-checked and re-applied or dropped):
+After §1–§6b pass (flash succeeded, boot verified, restore runbook
+`post-flash-restore.md` completed, workarounds re-checked and re-applied
+or dropped):
 
 ```sh
 REV=$(sshpass -p '<root pw>' ssh root@192.168.0.1 \

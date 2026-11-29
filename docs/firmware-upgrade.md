@@ -113,45 +113,27 @@ upstream tracking and removal tests:
 - **ESMT ECC patch**: if openwrt/openwrt#26663 is fixed in the flashed
   revision (§1 above), official images become safe and patching stops.
   Health check regardless: `dmesg | grep -ci "ecc error"` must be 0.
-- **WAN PHY fix** (`wan-phy-bug.md`, openwrt/openwrt#25225): boot WITHOUT
-  re-installing the rc.local fix first and check
-  `cat /sys/class/net/eth0/carrier` (1 = fixed) and RX packets on eth0
-  (`/proc/net/dev`). If still broken, re-install:
-
-  ```sh
-  scp -O scripts/wan/qca8k-wan-fix.rclocal root@192.168.0.1:/etc/rc.local
-  ssh root@192.168.0.1 chmod +x /etc/rc.local
-  ```
-
-Plus one performance setting (not a bug workaround, but easy to miss
-because nothing breaks — speed just silently drops to ~410-480 Mbps):
-
-- **Flow offloading** (`firewall.@defaults[0].flow_offloading=1`, see
-  current-state.md): re-apply after a `-n` flash
-  (`uci set ...; uci commit firewall; fw4 reload`) and spot-check with a
-  single-stream download (expect ≥600 Mbps where the link allows).
-
-(`-n` wipes ALL settings — WiFi/DNS/netcheck-led/flow-offloading come
-back from current-state.md; only the bug workarounds get their own
-verify-then-reapply procedure here.)
+- **WAN PHY fix** (`wan-phy-bug.md`, openwrt/openwrt#25225): removal test
+  = `eth0` carrier 1 with RX > 0 at first boot WITHOUT the fix.
 
 When both are fixed upstream, delete the workaround files and the
 corresponding doc sections — they exist only for as long as the bugs do.
 
-## 7. Archive the flashed image in a release
+## 6b. Restore everything the flash wiped
 
-After §1–§6 pass, create the `openwrt-<rev>` private release with the
-exact image that was flashed and the workaround outcomes (applied or
-dropped, with upstream bug status). Commands and notes template:
-`docs/release-policy.md` — this also records the decision matrix filled
-during §1 and §6, so each release documents whether the next upgrade can
-drop a workaround.
+`sysupgrade -n` (our standard) wipes settings, services, packages and the
+root password. The ordered restore runbook — test-then-reinstall for the
+WAN fix, flow offloading, netcheck-led, base config, packages, final
+verification — is **`docs/post-flash-restore.md`**. Same runbook covers a
+fresh install (flash-procedure.md step 7). Do not skip it: most items
+fail silently (speed drops, LED indicator gone, no web UI).
 
 ## 7. Archive the flashed image as a private release (every upgrade)
 
-After §5 and §6 pass, publish the exact image that is now running as
+After §1–§6b pass, publish the exact image that is now running as
 `openwrt-<rev>` (rev from `ubus call system board`), so there is always a
-remotely downloadable last-known-good (see "Release policy" in AGENTS.md):
+remotely downloadable last-known-good. Full runbook, notes template and
+the decision matrix: **`docs/release-policy.md`**. Short version:
 
 ```sh
 sha256sum sysupgrade-patched.bin          # put this in the release notes
@@ -161,10 +143,11 @@ gh release create "openwrt-<rev>" --title "OpenWrt <rev> (ECC-patched)" \
   sysupgrade-patched.bin
 ```
 
-If the upgrade fixed a carried bug (§6), say so in the notes and delete
-the corresponding workaround from the repo — future agents should not
-re-apply it blindly. The stock-backup release is immutable and must
-never be touched.
+Each release records the workaround outcomes from §1 and §6 — if the
+upgrade fixed a carried bug, say so in the notes and delete the
+corresponding workaround from the repo, so future agents do not re-apply
+it blindly. The stock-backup release is immutable and must never be
+touched.
 
 Boot loop instead? Do not keep power-cycling; the router may flip
 `flag_boot_rootfs` on failed boots. Boot into U-Boot (hold Reset + power
