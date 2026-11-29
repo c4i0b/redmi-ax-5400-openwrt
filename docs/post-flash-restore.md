@@ -1,0 +1,115 @@
+# Post-flash restore runbook
+
+The single ordered checklist for everything a flash wipes. Applies to BOTH
+paths: firmware upgrade (`firmware-upgrade.md`, `sysupgrade -n -F`) and
+fresh install/reinstall (`flash-procedure.md` step 6). Walk it top to
+bottom; order matters (WAN first, so packages can download).
+
+Values referenced here live in `current-state.md`. Bug-specific background
+and *should we still carry this workaround* reasoning: `esmt-ecc-bug.md`,
+`wan-phy-bug.md`, and `firmware-upgrade.md` §1/§6.
+
+## What a `sysupgrade -n` (or fresh install) actually wipes
+
+| Lost | Restored in step |
+|---|---|
+| Root password (becomes empty) | 1 |
+| `/etc/rc.local` (WAN PHY fix) | 2 |
+| All UCI config (firewall flow offload, network/WiFi/DNS) | 3, 5 |
+| Custom services (`/usr/bin/netcheck-led`, `/etc/init.d/netcheck-led`) | 4 |
+| Installed packages (LuCI, plugins) | 6 |
+| `/tmp` contents (always volatile) | — |
+| ECC-patched image itself | — (pre-flash concern, §2 of firmware-upgrade.md — never a post-flash item) |
+
+## 0. Boot sanity (firmware-upgrade.md §5)
+
+```sh
+ssh root@192.168.0.1     # or 192.168.1.1 if step 5 not done yet
+dmesg | grep -ci "ecc error"     # 0
+mount | head -1                   # /dev/root on /rom type squashfs
+```
+
+## 1. Root password
+
+```sh
+ssh root@192.168.0.1 passwd    # value from the owner's password manager
+```
+
+## 2. WAN PHY fix — test FIRST, install only if the bug persists
+
+Removal test (full detail: `wan-phy-bug.md` "Workaround removal"):
+```sh
+cat /sys/class/net/eth0/carrier        # 1 = fixed upstream, skip install
+grep -E "^ *eth0:" /proc/net/dev       # RX packets > 0 = fixed
+```
+If carrier 0 / RX 0 (bug still present):
+```sh
+scp -O scripts/wan/qca8k-wan-fix.rclocal root@192.168.0.1:/etc/rc.local
+ssh root@192.168.0.1 chmod +x /etc/rc.local
+```
+Then either reboot or run the rebind manually (commands in
+`wan-phy-bug.md` "Workaround") and confirm `udhcpc` gets a lease.
+
+## 3. Flow offloading (performance; nothing breaks if forgotten, speed just drops)
+
+```sh
+uci set firewall.@defaults[0].flow_offloading=1
+uci commit firewall && fw4 reload
+```
+Spot-check: single-stream download ≥600 Mbps (e.g.
+`curl -o /dev/null -w '%{speed_download}' http://cachefly.cachefly.net/100mb.test`).
+~410-480 Mbps means it was forgotten. A/B context: `current-state.md`.
+
+## 4. netcheck-led (custom service, not in any feed)
+
+```sh
+scp -O scripts/netcheck-led.sh   root@192.168.0.1:/usr/bin/netcheck-led
+scp -O scripts/netcheck-led.init root@192.168.0.1:/etc/init.d/netcheck-led
+ssh root@192.168.0.1 'chmod +x /usr/bin/netcheck-led /etc/init.d/netcheck-led \
+  && /etc/init.d/netcheck-led enable && /etc/init.d/netcheck-led start'
+```
+Verify: with internet up, `cat /sys/class/leds/yellow:power/brightness` = 0
+(allow one 15 s cycle).
+
+## 5. Base network config (values: current-state.md)
+
+- LAN: 192.168.0.1/24 (OpenWrt default is 192.168.1.1 — change it, then
+  re-config the PC interface; the docs assume 192.168.0.1)
+- WiFi: SSIDs `ctOS` (5G, HE160, auto channel) / `ctOS 2.4G` (HE20),
+  WPA2/WPA3 sae-mixed, regdom US
+- DNS: upstream 9.9.9.9 primary → 185.228.168.16 fallback, `strictorder`
+  (dnsmasq)
+
+## 6. Packages
+
+With WAN working, direct:
+```sh
+ssh root@192.168.0.1 'apk add luci uhttpd uhttpd-mod-ubus sqm-scripts \
+  luci-app-sqm adblock luci-app-adblock tailscale \
+  luci-app-tailscale-community nlbwmon luci-app-nlbwmon \
+  luci-app-statistics luci-lib-chartjs luci-theme-material'
+```
+(exact names verified against the running image 2026-11-29; the LuCI
+frontends are separate packages from the services — `sqm` alone installs
+no UI). No WAN (fix failed)? Fallback pattern: `apk-tunnel.md`. LuCI
+absent from snapshot images is normal — that's why uhttpd/luci are
+first.
+
+## 7. Final verification (in this order)
+
+1. Reboot test — the WAN fix must fire by itself if installed:
+   `logread | grep qca8k-wan-fix` (a rebind line = bug still present,
+   fix worked; no line AND internet OK = consider removing it)
+2. Internet + LED: ping 9.9.9.9, yellow power LED off
+3. LuCI: http://192.168.0.1 reachable
+4. Speed: step 3 spot-check
+
+Then archive the flashed image: `firmware-upgrade.md` §7 (`release-policy.md`).
+
+## Why a separate doc
+
+`firmware-upgrade.md` §6 answers "is each bug workaround still needed?"
+(an upstream-state decision). This doc answers "what does a flash destroy
+and how do I put it back?" (a mechanical restore). Keep them separate:
+the answer to the first question changes with upstream releases; the
+second only changes when the device config does.

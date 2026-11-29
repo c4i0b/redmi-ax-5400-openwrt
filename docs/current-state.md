@@ -1,5 +1,8 @@
 # Current device state (last verified 2026-11-29)
 
+Source of truth for device values. Restore procedure after any flash:
+`docs/post-flash-restore.md`.
+
 | Item | Value |
 |---|---|
 | Firmware | OpenWrt SNAPSHOT r38612-8cad97a221, kernel 6.18.64, qualcommax/ipq50xx |
@@ -13,7 +16,7 @@
 | Custom service | netcheck-led: yellow power LED steady ON when no internet, 15 s loop (procd, respawn) |
 | WAN | connected: DHCP from ISP router 192.168.10.1 (lease 192.168.10.x) |
 | WAN bug workaround | qca8k rebind in `/etc/rc.local` (see wan-phy-bug.md) — check if still needed on every upgrade |
-| Flow offloading | ENABLED 2026-11-29 (`firewall.@defaults[0].flow_offloading=1`, A/B-tested): software NAT capped single-stream at ~410-480 Mbps; with offload, ~640-720 Mbps sustained (peak 790, CacheFly), CPU ~0% under load, ping 3.9 ms / 0% loss. Incompatible with SQM — decide SQM-vs-offload when/if setting SQM (see TODO). Lost on `sysupgrade -n`: re-apply (firmware-upgrade.md §6) |
+| Flow offloading | ENABLED 2026-11-29 (`firewall.@defaults[0].flow_offloading=1`, A/B-tested): software NAT capped single-stream at ~410-480 Mbps; with offload, ~640-720 Mbps sustained (peak 790, CacheFly), CPU ~0% under load, ping 3.9 ms / 0% loss. Incompatible with SQM — decide SQM-vs-offload when/if setting SQM (see TODO). Lost on `sysupgrade -n`: re-apply via `post-flash-restore.md` step 3 |
 | LuCI | http://192.168.0.1, user root — password: see owner's password manager |
 | SSH | root@192.168.0.1:22 (dropbear) |
 

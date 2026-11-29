@@ -79,4 +79,4 @@ If fixed: delete the block from `/etc/rc.local` on the router and remove
 `scripts/wan/qca8k-wan-fix.rclocal` from this repo. Until then, rc.local
 survives `sysupgrade` only if settings are kept (`sysupgrade -F` without
 `-n`); with `-n` (our standard), it must be re-copied after every flash —
-add it to the post-upgrade checklist in `firmware-upgrade.md`.
+add it to the restore runbook: `docs/post-flash-restore.md` (step 2).
