@@ -1,0 +1,14 @@
+# backups/ — full NAND dump, NOT in git
+backups/
+# firmware/ — patched images, large binaries, NOT in git
+firmware/
+# captured logs are large; keep only curated text
+logs/*.log
+# logs with device credentials (wifi/admin passwords, miot_key): local only
+logs/nvram.txt
+logs/full_info.txt
+# scratch
+*.tmp
+
+# prepared publish bundle (uploaded via Release, not git)
+dist/
