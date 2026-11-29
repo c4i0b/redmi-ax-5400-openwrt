@@ -26,9 +26,15 @@ Pending/TODO:
       ~640-720 Mbps with offload; SQM requires DISABLING flow offloading
       and will cap throughput lower — decide latency vs raw speed first)
 - [x] Activate AdBlock — done 2026-11-29: feeds adguard + adguard_tracking
-      + certpl (~700k domains). Cost: dnsmasq ~30 MB RSS (the 8.6 MB
-      aggregated /tmp/dnsmasq.*.d/adb_list.overall). If memory gets tight,
-      dropping adguard_tracking is the big lever (~20 MB)
+      + certpl (~379k domains). `adb_trigger='wan'` (was 'lan' — wrong:
+      br-lan ifup fires pre-WAN, list loaded EMPTY at every boot until
+      manual reload; wan ifup on this router happens after the qca8k
+      fix, ~35-40 s in — exactly when internet exists). Cost: dnsmasq
+      ~30 MB RSS (the 8.6 MB aggregated adb_list.overall). If memory
+      gets tight, dropping adguard_tracking is the big lever (~20 MB).
+      Blocking covers ALL clients using the router DNS (wired + both
+      SSIDs); hardcoded client DNS (8.8.8.8) bypasses — firewall DNS
+      redirect would close that if ever needed
 - [x] Copy `backups/` off this machine (done: private GitHub Release
       `stock-backup-2026-11-28` — dump bundle + patched images, hashes in
       release notes; repo MUST stay private, bdata/0ART are inside)
