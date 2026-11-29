@@ -1,25 +1,25 @@
 #!/bin/sh
-# qca8k-wan-fix: workaround for openwrt/openwrt#24696 / #26157
-# On RA74 (IPQ5018+QCA8337), the PHY-to-PHY CPU link behind the WAN port
-# (QCA8337 PHY4 <-> IPQ5018 GE PHY <-> eth0) often fails to come up at boot.
-# WAN link reports up but eth0 has no carrier and 0 RX. Rebinding qca8k
-# after the network is up resets the PHYs and fixes it. Remove this once
-# the fix (openwrt/openwrt#25225) lands in our firmware.
-# Source: https://github.com/openwrt/openwrt/issues/24696
+# rc.local — qca8k-wan-fix FALLBACK for openwrt/openwrt#24696/#26157.
+# The primary fix is the hotplug script /etc/hotplug.d/iface/09-wan-fix
+# (fires ~30 s earlier). This runs only if the hotplug path never
+# completed (missing script, lock left stale, rebind failed).
+# Remove both when openwrt/openwrt#25225 lands (see wan-phy-bug.md).
 
 ( i=0
-  while [ $i -lt 30 ]; do
+  # give the hotplug path up to 45 s to leave its done-marker
+  while [ $i -lt 90 ]; do
+    [ -f /tmp/wanfix.hotplug-done ] && exit 0
     [ "$(cat /sys/class/net/eth0/carrier 2>/dev/null)" = "1" ] && exit 0
-    sleep 1
-    i=$((i+1))
+    sleep 0.5; i=$((i+1))
   done
-  logger -t qca8k-wan-fix "eth0 carrier down, rebinding qca8k"
+  [ "$(cat /sys/class/net/eth0/carrier 2>/dev/null)" = "1" ] && exit 0
+  logger -t qca8k-wan-fix "hotplug path incomplete, rebinding qca8k at uptime $(cut -d. -f1 /proc/uptime)s"
   echo 90000.mdio-1:11 > /sys/bus/mdio_bus/drivers/qca8k/unbind
-  sleep 2
+  sleep 1
   echo 90000.mdio-1:11 > /sys/bus/mdio_bus/drivers/qca8k/bind
-  sleep 3
+  sleep 1
   ifup wan
-  logger -t qca8k-wan-fix "qca8k rebound, wan restarted"
+  logger -t qca8k-wan-fix "rebound done at uptime $(cut -d. -f1 /proc/uptime)s"
 ) &
 
 exit 0

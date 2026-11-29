@@ -1,0 +1,34 @@
+#!/bin/sh
+# /etc/hotplug.d/iface/09-wan-fix — qca8k rebind for openwrt#24696/#26157
+# Fires on the first interface ifup event (~+23s, the earliest userspace
+# networking moment on this box), waits for netifd to have opened wan
+# (udhcpc running = eth0 opened = rebind precondition), then rebinds
+# qca8k and restarts wan immediately (the running udhcpc never recovers
+# on its own after the rebind — measured). rc.local is the fallback path.
+# Remove when openwrt/openwrt#25225 lands (see wan-phy-bug.md).
+
+[ "${ACTION:-}" = "ifup" ] || exit 0
+[ -f /tmp/wanfix.lock ] && exit 0
+case "${INTERFACE:-}" in
+	wan|lan|loopback) ;;
+	*) exit 0 ;;
+esac
+touch /tmp/wanfix.lock
+
+(
+	trap 'touch /tmp/wanfix.hotplug-done' EXIT
+	i=0
+	while [ $i -lt 100 ]; do
+		[ "$(cat /sys/class/net/eth0/carrier 2>/dev/null)" = "1" ] && exit 0
+		[ -e /var/run/udhcpc-wan.pid ] && break
+		sleep 0.2; i=$((i+1))
+	done
+	[ "$(cat /sys/class/net/eth0/carrier 2>/dev/null)" = "1" ] && exit 0
+	logger -t wanfix "rebinding qca8k at uptime $(cut -d. -f1 /proc/uptime)s (${INTERFACE})"
+	echo 90000.mdio-1:11 > /sys/bus/mdio_bus/drivers/qca8k/unbind
+	sleep 1
+	echo 90000.mdio-1:11 > /sys/bus/mdio_bus/drivers/qca8k/bind
+	ifup wan
+	logger -t wanfix "rebind+ifup done at uptime $(cut -d. -f1 /proc/uptime)s"
+) &
+exit 0

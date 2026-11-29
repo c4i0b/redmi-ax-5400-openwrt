@@ -15,7 +15,7 @@ and *should we still carry this workaround* reasoning: `esmt-ecc-bug.md`,
 |---|---|
 | Root password (becomes empty) | 1 |
 | SSH key registration (authorized_keys wiped — OWNER re-registers it; the agent never touches it) | 1 |
-| `/etc/rc.local` (WAN PHY fix) | 2 |
+| `/etc/rc.local` + `/etc/hotplug.d/iface/09-wan-fix` (WAN PHY fix, 2 layers) | 2 |
 | All UCI config (firewall flow offload, network/WiFi/DNS) | 3, 5 |
 | Custom services (`/usr/bin/netcheck-led`, `/etc/init.d/netcheck-led`) | 4 |
 | Installed packages (LuCI, plugins) | 6 |
@@ -72,13 +72,18 @@ Removal test (full detail: `wan-phy-bug.md` "Workaround removal"):
 cat /sys/class/net/eth0/carrier        # 1 = fixed upstream, skip install
 grep -E "^ *eth0:" /proc/net/dev       # RX packets > 0 = fixed
 ```
-If carrier 0 / RX 0 (bug still present):
+If carrier 0 / RX 0 (bug still present), install BOTH layers:
+
 ```sh
+scp -O scripts/wan/09-wan-fix.hotplug root@192.168.0.1:/etc/hotplug.d/iface/09-wan-fix
 scp -O scripts/wan/qca8k-wan-fix.rclocal root@192.168.0.1:/etc/rc.local
-ssh root@192.168.0.1 chmod +x /etc/rc.local
+ssh root@192.168.0.1 'chmod +x /etc/hotplug.d/iface/09-wan-fix /etc/rc.local'
 ```
-Then either reboot or run the rebind manually (commands in
-`wan-phy-bug.md` "Workaround") and confirm `udhcpc` gets a lease.
+
+Hotplug is the primary (~+30 s to internet); rc.local only acts if the
+hotplug path fails. Then either reboot or run the rebind manually
+(commands in `wan-phy-bug.md`) and confirm the lease:
+internet roughly 30 s after power-on (pre-fix: ~73 s).
 
 ## 3. Flow offloading (performance; nothing breaks if forgotten, speed just drops)
 
