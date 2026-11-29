@@ -128,11 +128,11 @@ With WAN working, direct:
 ```sh
 ssh root@192.168.0.1 'apk add luci uhttpd uhttpd-mod-ubus sqm-scripts \
   luci-app-sqm adblock luci-app-adblock nlbwmon luci-app-nlbwmon \
-  luci-app-statistics luci-lib-chartjs luci-theme-material'
+  luci-app-statistics luci-lib-chartjs'
 ```
 (exact names verified against the running image 2026-11-29; the LuCI
 frontends are separate packages from the services — `sqm` alone installs
-no UI. Tailscale was removed on purpose 2026-11-29, do not reinstall.)
+no UI.)
 No WAN (fix failed)? Fallback pattern: `apk-tunnel.md`.
 
 **After installing adblock, set its startup trigger (required here):**
