@@ -86,7 +86,8 @@ mtd erase rootfs       # mtd19
 
 Tools copied from https://github.com/843901020/RedMi-AX5400-openwrt-esmt
 (Apache/unknown license, keep attribution). Original analysis: `esmt-evidence.md`
-and `esmt-repo-readme.zh.md` (Chinese, machine-translatable).
+(Chinese, machine-translatable); the full upstream README also lives in that
+GitHub repo.
 
 ## Partition map on this unit (OpenWrt view)
 

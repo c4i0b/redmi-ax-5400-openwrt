@@ -25,11 +25,34 @@ attended sysupgrade).
   (download → ECC patch → verify 25 bytes + DTB hashes → sysupgrade -n -F)
 - `docs/post-flash-restore.md` — ordered runbook for EVERYTHING a flash
   wipes (root password, WAN fix, flow offloading, netcheck-led, config,
-  packages); covers both upgrade and fresh install paths
-- `docs/current-state.md` — device config, deliberate choices, TODOs
+  packages); covers both upgrade and fresh install paths; restore values
+  are inlined there (single source — the router itself is the live truth)
 - `docs/wan-phy-bug.md` — WAN port CPU-link bug (openwrt#24696/#26157):
-  symptom, qca8k rebind workaround in /etc/rc.local, removal test
+  symptom, v4 workaround (MDIO fix + qca8k rebind fallback, hotplug +
+  rc.local), root-cause validation for PR #25225, removal test
 - `docs/apk-tunnel.md` — installing packages without WAN internet
+
+Hardware facts live in the README. TODOs live in the README.
+
+## Docs policy (keep the repo lean)
+
+- **Edit the existing doc for the topic; do not create a new one.** One
+  doc per topic: hardware facts and TODOs → `README.md`; bugs → their
+  `*-bug.md`; flash/upgrade/restore → the three runbooks (restore values
+  inline in `post-flash-restore.md`, NOT a state doc); releases →
+  `release-policy.md`; tooling → `tooling.md`. New .md files need a
+  reason that none of these fit. Never create a "current state" prose
+  doc: state is read from the router (`ubus call system board`,
+  `uci export`, `apk list`), not transcribed — transcribed state drifts.
+- **Raw evidence does not get a doc**: it goes in `logs/` as text, with
+  the distilled conclusions edited into the relevant `docs/` page.
+- **Nothing is "historical record" by default**: once content is
+  duplicated elsewhere (posted upstream, in release notes, in `logs/`),
+  delete the local copy instead of archiving it.
+- **Docs die with their bug/workaround**: when a workaround is removed,
+  its doc sections/scripts go in the same change.
+- No per-event writeups (flash logs, test narratives as separate files),
+  no drafts kept after their purpose is served.
 
 ## Release policy (backup of binaries)
 

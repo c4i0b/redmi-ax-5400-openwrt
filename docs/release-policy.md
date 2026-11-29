@@ -66,8 +66,8 @@ crc32 0xc0eb1050 / sha1 8eef57820... if patched)
 Workarounds evaluated:
 - ECC patch: APPLIED / NOT APPLIED (#26663 status: <open|closed>)
 - WAN rc.local fix: REINSTALLED / DROPPED (#25225 status: <open|merged>)
-- netcheck-led, WiFi/DNS config, flow offloading: restored from
-  current-state.md
+- netcheck-led, WiFi/DNS config, flow offloading: restored per
+  post-flash-restore.md runbook
 
 Boot verification: ecc errors 0, WAN up, internet OK.
 ```
