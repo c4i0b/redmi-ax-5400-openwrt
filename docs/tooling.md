@@ -41,7 +41,7 @@ checkout, this repo, the ESMT patch scripts.
 
 ```bash
 # build (or rebuild after editing the Containerfile)
-cd ~/Projects/redmi-ax5400
+cd ~/Projects/redmi-ax-5400-openwrt
 podman build -t redmi-ax5400/tooling:latest -f Containerfile .
 
 # (re)create the distrobox — safe to rm anytime, everything is in the image
@@ -55,7 +55,7 @@ distrobox enter xmir -- bash -lc '
 '
 
 # everyday use (non-interactive)
-distrobox enter xmir -- bash -lc 'cd ~/Projects/redmi-ax5400 && <cmd>'
+distrobox enter xmir -- bash -lc 'cd ~/Projects/redmi-ax-5400-openwrt && <cmd>'
 
 # interactive shell
 distrobox enter xmir
