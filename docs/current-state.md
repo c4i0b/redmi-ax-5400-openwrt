@@ -18,7 +18,7 @@ Source of truth for device values. Restore procedure after any flash:
 | WAN bug workaround | qca8k rebind in `/etc/rc.local` (see wan-phy-bug.md) — check if still needed on every upgrade |
 | Flow offloading | ENABLED 2026-11-29 (`firewall.@defaults[0].flow_offloading=1`, A/B-tested): software NAT capped single-stream at ~410-480 Mbps; with offload, ~640-720 Mbps sustained (peak 790, CacheFly), CPU ~0% under load, ping 3.9 ms / 0% loss. Incompatible with SQM — decide SQM-vs-offload when/if setting SQM (see TODO). Lost on `sysupgrade -n`: re-apply via `post-flash-restore.md` step 3 |
 | LuCI | http://192.168.0.1, user root — password: see owner's password manager |
-| SSH | root@192.168.0.1:22 (dropbear) |
+| SSH | root@192.168.0.1:22 (dropbear). Key auth from the host PC (id_ed25519 in /etc/dropbear/authorized_keys, 2026-11-29) — use it. Password only via owner (password manager), never written anywhere |
 
 Pending/TODO:
 
