@@ -117,10 +117,25 @@ Verify: with internet up, `cat /sys/class/leds/yellow:wan/brightness` = 0
 
 - LAN: 192.168.0.1/24 (OpenWrt default is 192.168.1.1 — change it, then
   re-config the PC interface; the docs assume 192.168.0.1)
-- WiFi: SSIDs `ctOS` (5G, HE160, auto channel) / `ctOS 2.4G` (HE20),
+- WiFi: SSIDs `ctOS` (5G, HE160, **fixed channel 149** — 160 MHz without
+  DFS/CAC under country US; AP comes up in ~1 s instead of ~85 s) /
+  `ctOS 2.4G` (HE20, auto),
   WPA2/WPA3 sae-mixed, regdom US (deliberate, max power)
 - DNS: upstream 9.9.9.9 primary → 185.228.168.16 fallback, `strictorder`
-  (dnsmasq)
+  (dnsmasq). `noresolv` on dnsmasq + `peerdns=0` + fixed `dns` on wan/wan6,
+  otherwise the ISP ONU's DHCP DNS (192.168.10.1, 114.114.114.114, 8.8.8.8)
+  leaks in as a fallback and the router's own lookups bypass the pair:
+  ```sh
+  uci set dhcp.@dnsmasq[0].noresolv='1'      # dnsmasq: ONLY the server pair
+  uci set network.wan.peerdns='0'
+  uci add_list network.wan.dns='9.9.9.9'
+  uci add_list network.wan.dns='185.228.168.16'   # router's own resolv.conf.auto
+  uci set network.wan6.peerdns='0'
+  uci add_list network.wan6.dns='2620:fe::fe'     # Quad9 IPv6
+  uci commit dhcp network && /etc/init.d/dnsmasq restart && ifup wan wan6
+  ```
+  Verify: `/tmp/resolv.conf.d/resolv.conf.auto` lists only the fixed pair
+  (+ `2620:fe::fe`), no 192.168.10.1/114.114.114.114.
 
 ## 6. Packages
 
@@ -128,11 +143,36 @@ With WAN working, direct:
 ```sh
 ssh root@192.168.0.1 'apk add luci uhttpd uhttpd-mod-ubus sqm-scripts \
   luci-app-sqm adblock luci-app-adblock nlbwmon luci-app-nlbwmon \
-  luci-app-statistics luci-lib-chartjs'
+  luci-app-statistics luci-lib-chartjs \
+  luci-theme-material collectd-mod-ping collectd-mod-conntrack \
+  collectd-mod-uptime luci-app-watchcat luci-app-filemanager'
 ```
 (exact names verified against the running image 2026-11-29; the LuCI
 frontends are separate packages from the services — `sqm` alone installs
 no UI.)
+
+After installing, activate the collectd monitoring plugins and the
+theme (dnsmasq/WAN DNS hardening is §5 above):
+```sh
+ssh root@192.168.0.1 "uci set luci.main.mediaurlbase='/luci-static/material-dark' \
+  && uci commit luci \
+  && uci set luci_statistics.collectd_ping.enable='1' \
+  && uci add_list luci_statistics.collectd_ping.Hosts='8.8.8.8' \
+  && uci add_list luci_statistics.collectd_ping.Hosts='1.1.1.1' \
+  && uci set luci_statistics.collectd_ping.TTL='60' \
+  && uci set luci_statistics.collectd_conntrack.enable='1' \
+  && uci set luci_statistics.collectd_uptime.enable='1' \
+  && uci commit luci_statistics \
+  && /etc/init.d/collectd restart"
+```
+(luci-app-watchcat instance — everything is default except the failure
+period: reboot after 2 h of continuous unreachability:
+```sh
+uci add watchcat watchcat
+uci set watchcat.@watchcat[-1].period='2h'
+uci commit watchcat && /etc/init.d/watchcat restart
+```
+)
 No WAN (fix failed)? Fallback pattern: `apk-tunnel.md`.
 
 **After installing adblock, set its startup trigger (required here):**
