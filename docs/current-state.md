@@ -12,7 +12,7 @@ Source of truth for device values. Restore procedure after any flash:
 | Wi-Fi 5G | SSID `ctOS`, channel auto (picked 64), HE160, WPA2/WPA3 |
 | regdom | US (max power) |
 | Upstream DNS | 9.9.9.9 (primary) → 185.228.168.16 (fallback), strictorder |
-| Installed plugins | sqm, adblock, tailscale(-community), nlbwmon, statistics, luci-theme-material |
+| Installed plugins | sqm, adblock, nlbwmon, statistics, luci-theme-material (tailscale REMOVED 2026-11-29, owner's choice — frees ~27 MB; it ran unlogged) |
 | Custom service | netcheck-led: yellow power LED steady ON when no internet, 15 s loop (procd, respawn) |
 | WAN | connected: DHCP from ISP router 192.168.10.1 (lease 192.168.10.x) |
 | WAN bug workaround | qca8k rebind in `/etc/rc.local` (see wan-phy-bug.md) — check if still needed on every upgrade |
@@ -25,8 +25,10 @@ Pending/TODO:
 - [ ] Set up SQM on WAN (limits ~85-90% of real speed — measured
       ~640-720 Mbps with offload; SQM requires DISABLING flow offloading
       and will cap throughput lower — decide latency vs raw speed first)
-- [ ] Activate AdBlock (WAN now available to download lists)
-- [ ] Tailscale login (needs account)
+- [x] Activate AdBlock — done 2026-11-29: feeds adguard + adguard_tracking
+      + certpl (~700k domains). Cost: dnsmasq ~30 MB RSS (the 8.6 MB
+      aggregated /tmp/dnsmasq.*.d/adb_list.overall). If memory gets tight,
+      dropping adguard_tracking is the big lever (~20 MB)
 - [x] Copy `backups/` off this machine (done: private GitHub Release
       `stock-backup-2026-11-28` — dump bundle + patched images, hashes in
       release notes; repo MUST stay private, bdata/0ART are inside)
