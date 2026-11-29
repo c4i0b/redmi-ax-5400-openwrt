@@ -71,10 +71,16 @@ Summary:
   `ssh -o BatchMode=yes root@192.168.0.1` (the host PC's
   `~/.ssh/id_ed25519` is installed in the router's
   `/etc/dropbear/authorized_keys`). If that fails (e.g. right after a
-  `-n` flash — see `post-flash-restore.md` step 1), ask the owner for
-  the root password (their password manager). NEVER write the password
-  into files, scripts, shell commands, docs or logs — request it
-  interactively, use `sshpass -p` only as a transient, in-memory step.
+  `-n` flash — see `post-flash-restore.md` step 1), ASK THE OWNER to
+  choose one of: (a) register the public key on the router themselves
+  (snippet in `post-flash-restore.md` step 1 — owner's hands only), or
+  (b) provide the root password for you to use transiently with
+  `sshpass -p`. NEVER install or modify authorized_keys yourself — key
+  registration is the owner's action; with the password you proceed
+  with the work, you do not register the key. And NEVER write the
+  password into files, scripts, shell commands, docs or logs; it exists
+  only in the owner's password manager and in memory for the duration
+  of the step.
 
 ## Hard verification values (stable)
 
