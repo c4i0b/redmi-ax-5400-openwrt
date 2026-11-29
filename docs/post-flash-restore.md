@@ -5,9 +5,12 @@ paths: firmware upgrade (`firmware-upgrade.md`, `sysupgrade -n -F`) and
 fresh install/reinstall (`flash-procedure.md` step 6). Walk it top to
 bottom; order matters (WAN first, so packages can download).
 
-Values referenced here live in `current-state.md`. Bug-specific background
-and *should we still carry this workaround* reasoning: `esmt-ecc-bug.md`,
-`wan-phy-bug.md`, and `firmware-upgrade.md` §1/§6.
+All restore values are inlined in the steps below (single source). For
+the current state, the router itself is the truth: `ubus call system
+board` (firmware), `uci export` (config), `apk list --installed`
+(packages). Bug-specific background and *should we still carry this
+workaround* reasoning: `esmt-ecc-bug.md`, `wan-phy-bug.md`, and
+`firmware-upgrade.md` §1/§6.
 
 ## What a `sysupgrade -n` (or fresh install) actually wipes
 
@@ -91,9 +94,13 @@ internet roughly 30 s after power-on (pre-fix: ~73 s).
 uci set firewall.@defaults[0].flow_offloading=1
 uci commit firewall && fw4 reload
 ```
-Spot-check: single-stream download ≥600 Mbps (e.g.
+A/B measured on this device (2026-11-29): software NAT ~410-480 Mbps
+single-stream; with offload ~640-720 Mbps sustained (peak 790), CPU ~0%
+under load, ping 3.9 ms / 0% loss. Spot-check: single-stream download
+≥600 Mbps (e.g.
 `curl -o /dev/null -w '%{speed_download}' http://cachefly.cachefly.net/100mb.test`).
-~410-480 Mbps means it was forgotten. A/B context: `current-state.md`.
+~410-480 Mbps means it was forgotten. Incompatible with SQM: enabling
+SQM means turning offloading off (see README TODOs).
 
 ## 4. netcheck-led (custom service, not in any feed)
 
@@ -106,12 +113,12 @@ ssh root@192.168.0.1 'chmod +x /usr/bin/netcheck-led /etc/init.d/netcheck-led \
 Verify: with internet up, `cat /sys/class/leds/yellow:power/brightness` = 0
 (allow one 15 s cycle).
 
-## 5. Base network config (values: current-state.md)
+## 5. Base network config
 
 - LAN: 192.168.0.1/24 (OpenWrt default is 192.168.1.1 — change it, then
   re-config the PC interface; the docs assume 192.168.0.1)
 - WiFi: SSIDs `ctOS` (5G, HE160, auto channel) / `ctOS 2.4G` (HE20),
-  WPA2/WPA3 sae-mixed, regdom US
+  WPA2/WPA3 sae-mixed, regdom US (deliberate, max power)
 - DNS: upstream 9.9.9.9 primary → 185.228.168.16 fallback, `strictorder`
   (dnsmasq)
 

@@ -1,11 +1,9 @@
 #!/bin/sh
-# /etc/hotplug.d/iface/09-wan-fix — qca8k rebind for openwrt#24696/#26157
-# Fires on the first interface ifup event (~+23s, the earliest userspace
-# networking moment on this box), waits for netifd to have opened wan
-# (udhcpc running = eth0 opened = rebind precondition), then rebinds
-# qca8k and restarts wan immediately (the running udhcpc never recovers
-# on its own after the rebind — measured). rc.local is the fallback path.
-# Remove when openwrt/openwrt#25225 lands (see wan-phy-bug.md).
+# /etc/hotplug.d/iface/09-wan-fix — WAN CPU-link fix for openwrt#24696/#26157
+# The QCA8337 CPU-port PHY (PHY4 on 90000.mdio) loses its 1000BASE-T
+# advertisement at boot. Restore it via MDIO (validated fix for PR
+# openwrt/openwrt#25225, see wan-phy-bug.md); rebind only as fallback.
+# Requires mdio-tools. Remove when #25225 lands.
 
 [ "${ACTION:-}" = "ifup" ] || exit 0
 [ -f /tmp/wanfix.lock ] && exit 0
@@ -17,18 +15,47 @@ touch /tmp/wanfix.lock
 
 (
 	trap 'touch /tmp/wanfix.hotplug-done' EXIT
+	# wait for netifd to open wan (udhcpc running = eth0 opened)
+	# NOTE: this busybox sleep rejects fractional args, integer only
 	i=0
-	while [ $i -lt 100 ]; do
+	while [ $i -lt 30 ]; do
 		[ "$(cat /sys/class/net/eth0/carrier 2>/dev/null)" = "1" ] && exit 0
 		[ -e /var/run/udhcpc-wan.pid ] && break
-		sleep 0.2; i=$((i+1))
+		sleep 1; i=$((i+1))
 	done
 	[ "$(cat /sys/class/net/eth0/carrier 2>/dev/null)" = "1" ] && exit 0
-	logger -t wanfix "rebinding qca8k at uptime $(cut -d. -f1 /proc/uptime)s (${INTERFACE})"
-	echo 90000.mdio-1:11 > /sys/bus/mdio_bus/drivers/qca8k/unbind
-	sleep 1
-	echo 90000.mdio-1:11 > /sys/bus/mdio_bus/drivers/qca8k/bind
-	ifup wan
-	logger -t wanfix "rebind+ifup done at uptime $(cut -d. -f1 /proc/uptime)s"
+	logger -t wanfix "mdio fix at uptime $(cut -d. -f1 /proc/uptime)s (${INTERFACE})"
+	mdio 90000.mdio-1 0x04 raw 0x14 0x0000/0xff9f  # clear SmartSpeed
+	mdio 90000.mdio-1 0x04 raw 0x09 0x0600         # restore 1000BASE-T adv
+	mdio 90000.mdio-1 0x04 raw 0x00 0x0200/0x0000  # restart autoneg
+	mdio 88000.mdio-1 0x07 raw 0x00 0x0200/0x0000  # restart autoneg, GE side
+	# MDIO fix is racy at boot (PHYs still mid SmartSpeed downshift cycle:
+	# steady state always works, at boot ~1 in 4). One short attempt, then
+	# the rebind fallback which is the reliable path. Decided by the
+	# stability counter, not a fresh read (carrier flaps during renegotiation).
+	log() { echo "$(cut -d. -f1 /proc/uptime)s $*" >> /tmp/wanfix-trace.log; }
+	stable=0
+	i=0
+	while [ $i -lt 5 ]; do
+		c="$(cat /sys/class/net/eth0/carrier 2>/dev/null)"
+		log "t=$i c=$c"
+		if [ "$c" = "1" ]; then
+			stable=$((stable+1))
+			[ $stable -ge 3 ] && break
+		else
+			stable=0
+		fi
+		sleep 1; i=$((i+1))
+	done
+	if [ $stable -ge 3 ]; then
+		logger -t wanfix "mdio fix done at uptime $(cut -d. -f1 /proc/uptime)s"
+	else
+		logger -t wanfix "mdio incomplete, rebind at uptime $(cut -d. -f1 /proc/uptime)s"
+		echo 90000.mdio-1:11 > /sys/bus/mdio_bus/drivers/qca8k/unbind
+		sleep 1
+		echo 90000.mdio-1:11 > /sys/bus/mdio_bus/drivers/qca8k/bind
+		ifup wan
+	fi
+	logger -t wanfix "done at uptime $(cut -d. -f1 /proc/uptime)s"
 ) &
 exit 0

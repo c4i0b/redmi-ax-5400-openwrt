@@ -9,14 +9,43 @@ requires an ECC patch on every image before flashing (OpenWrt issue #26663:
 reports success and the router boot loops. Every image must be ECC-patched
 first as described in `docs/esmt-ecc-bug.md`.**
 
+## Hardware (static facts)
+
+- SoC: Qualcomm IPQ5018 (2x Cortex-A53 @ 1.0 GHz, arm64), 512 MB DDR3
+- MAC: c8:7f:54:c7:35:35 (stock), board_name `xiaomi,redmi-ax5400`
+- NAND: **ESMT F50D1G41LB, Manufacturer ID 0xc8, OOB 64** (see
+  `docs/esmt-ecc-bug.md`)
+- Radios: radio0 = 2.4 GHz (HE20), radio1 = 5 GHz (QCN9024, HE160);
+  regdom `US` (deliberate owner choice). No NSS wifi offload on ipq50xx
+  in OpenWrt: wifi throughput much lower than stock (issue #23798),
+  not fixable by config
+- LEDs: all GPIO, binary on/off; `yellow:power` = netcheck indicator
+  (ON = no internet), `blue:power` forced dark
+- Resources: 461 MB RAM (≈200 used at idle); SQM `cake` shaping above
+  ~300-400 Mbps becomes CPU-bound (dual-core)
+- Partitions (OpenWrt view): mtd18 `ubi_kernel` (0x00A80000, 36 MB) ·
+  mtd19 `rootfs` (0x02E80000, 81 MB) · mtd13 `art` (read-only calibration,
+  never touch)
+
+The running firmware revision is on the router (`ubus call system board`);
+what ran historically is recorded in the private releases
+(`docs/release-policy.md`).
+
+## TODOs
+
+- Set up SQM on WAN (limits ~85-90% of measured speed). NOTE: SQM
+  requires DISABLING flow offloading, which measured ~640-720 Mbps
+  sustained (vs ~410-480 without) — decide latency vs raw speed first
+  (details: `docs/post-flash-restore.md` step 3).
+
 ## Versioned content
 
 - `AGENTS.md`: instructions for AI agents working on this repo
-- `docs/`: procedures, ESMT ECC bug analysis and current device state
+- `docs/`: procedures, ESMT ECC bug analysis, WAN PHY bug
 - `scripts/ecc/`: image patchers (`_fitpatch.py` and `_ubipatch.py`)
 - `scripts/`: other scripts used on the router (LED, WiFi, apk proxy)
-- `notes/`: hardware measurements
-- `logs/`: device info captured from stock firmware (curated text)
+- `logs/`: device info captured from stock firmware (curated text) and
+  test evidence
 - `MANIFEST.sha256`: hashes of the NAND dump and patched images
 
 ## Content outside git
