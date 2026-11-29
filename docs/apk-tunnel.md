@@ -25,9 +25,9 @@ through the *existing* SSH connection:
    python3 scripts/apkproxy.py 8000   # GET /snapshots/... → downloads.openwrt.org
    ```
    (copy of `843901020/RedMi-AX5400-openwrt-esmt/tools/_apkproxy.py`)
-2. Open a reverse tunnel from the PC:
+ 2. Open a reverse tunnel from the PC (plain `ssh` — key auth, see AGENTS.md "SSH auth order"; ask the owner for the password only if key auth fails, and use `sshpass -p` transiently, never in a file):
    ```bash
-   sshpass -p '<root pw>' ssh -N -R 8001:127.0.0.1:8000 root@192.168.0.1
+   ssh -N -R 8001:127.0.0.1:8000 root@192.168.0.1
    ```
    The router now has `127.0.0.1:8001` → back through the tunnel → proxy.
 3. Point apk at the tunnel:
@@ -45,6 +45,7 @@ through the *existing* SSH connection:
 
 UCI values containing spaces (e.g. SSID `ctOS 2.4G`) are painful through
 nested `distrobox enter -- bash -lc 'ssh ...'` quoting. Write a script to
-`/tmp`, `scp` it (with sshpass!), and execute — see `scripts/wifi/`.
-Remember `sshpass` on **scp too**; without it scp silently falls back to
-askpass and fails.
+`/tmp`, `scp` it, and execute — see `scripts/wifi/`. Plain `ssh`/`scp`
+now work via key auth; if you ever need password auth, `sshpass` must
+wrap **scp too** (without it scp silently falls back to askpass and
+fails).

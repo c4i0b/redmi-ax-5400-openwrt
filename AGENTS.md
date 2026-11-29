@@ -64,9 +64,17 @@ Summary:
 - The host firewall blocks router→PC connections. Package installs on the
   router without WAN go through an SSH reverse tunnel — see
   `docs/apk-tunnel.md` for the pattern and the stale-proxy gotcha.
-- For non-trivial remote commands, write a script file, `sshpass scp` it
+- For non-trivial remote commands, write a script file, `scp` it
   to the router, then execute it. Nested distrobox→bash→ssh quoting
   corrupts anything with spaces/special chars.
+- **SSH auth order (mandatory)**: try passwordless key auth FIRST —
+  `ssh -o BatchMode=yes root@192.168.0.1` (the host PC's
+  `~/.ssh/id_ed25519` is installed in the router's
+  `/etc/dropbear/authorized_keys`). If that fails (e.g. right after a
+  `-n` flash — see `post-flash-restore.md` step 1), ask the owner for
+  the root password (their password manager). NEVER write the password
+  into files, scripts, shell commands, docs or logs — request it
+  interactively, use `sshpass -p` only as a transient, in-memory step.
 
 ## Hard verification values (stable)
 

@@ -43,7 +43,7 @@ After §1–§6b pass (flash succeeded, boot verified, restore runbook
 or dropped):
 
 ```sh
-REV=$(sshpass -p '<root pw>' ssh root@192.168.0.1 \
+REV=$(ssh root@192.168.0.1 \
   "ubus call system board | jsonfilter -e '@.release.revision'")
 sha256sum <the exact image file that was flashed>   # goes into the notes
 
