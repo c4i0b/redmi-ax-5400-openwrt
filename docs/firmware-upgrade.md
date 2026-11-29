@@ -104,6 +104,30 @@ mount | head -1                      # /dev/root on /rom type squashfs
 fw_printenv flag_boot_rootfs         # 0
 ```
 
+## 6. Re-check the carried workarounds (every upgrade)
+
+Two workarounds ride on top of upstream bugs. After every flash, verify
+whether each is still needed — both are documented with their upstream
+tracking and removal tests:
+
+- **ESMT ECC patch**: if openwrt/openwrt#26663 is fixed in the flashed
+  revision (§1 above), official images become safe and patching stops.
+  Health check regardless: `dmesg | grep -ci "ecc error"` must be 0.
+- **WAN PHY fix** (`wan-phy-bug.md`, openwrt/openwrt#25225): boot WITHOUT
+  re-installing the rc.local fix first and check
+  `cat /sys/class/net/eth0/carrier` (1 = fixed) and RX packets on eth0
+  (`/proc/net/dev`). If still broken, re-install:
+
+  ```sh
+  scp -O scripts/wan/qca8k-wan-fix.rclocal root@192.168.0.1:/etc/rc.local
+  ssh root@192.168.0.1 chmod +x /etc/rc.local
+  ```
+
+  (`-n` wipes settings, so the fix never survives a flash.)
+
+When both are fixed upstream, delete the workaround files and the
+corresponding doc sections — they exist only for as long as the bugs do.
+
 Boot loop instead? Do not keep power-cycling; the router may flip
 `flag_boot_rootfs` on failed boots. Boot into U-Boot (hold Reset + power
 ~20 s) and follow recovery in `flash-procedure.md` / `esmt-evidence.md` §8.
