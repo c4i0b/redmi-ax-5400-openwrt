@@ -22,6 +22,8 @@ workaround* reasoning: `esmt-ecc-bug.md`, `wan-phy-bug.md`, and
 | All UCI config (firewall flow offload, network/WiFi/DNS) | 3, 5 |
 | Custom services (`/usr/bin/netcheck-led`, `/etc/init.d/netcheck-led`) | 4 |
 | Installed packages (LuCI, plugins) | 6 |
+| Service config (LuCI theme, collectd, watchcat) + adblock (feeds, report, trigger) | 7, 8 |
+| apk auto-update cron line (`/etc/crontabs/root`) | 9 |
 | `/tmp` contents (always volatile) | — |
 | ECC-patched image itself | — (pre-flash concern, §2 of firmware-upgrade.md — never a post-flash item) |
 
@@ -145,14 +147,19 @@ ssh root@192.168.0.1 'apk add luci uhttpd uhttpd-mod-ubus sqm-scripts \
   luci-app-sqm adblock luci-app-adblock nlbwmon luci-app-nlbwmon \
   luci-app-statistics luci-lib-chartjs \
   luci-theme-material collectd-mod-ping collectd-mod-conntrack \
-  collectd-mod-uptime luci-app-watchcat luci-app-filemanager'
+  collectd-mod-uptime luci-app-watchcat luci-app-filemanager tcpdump-mini'
 ```
 (exact names verified against the running image 2026-11-29; the LuCI
 frontends are separate packages from the services — `sqm` alone installs
-no UI.)
+no UI. `tcpdump-mini` is required by adblock's DNS Report — without it
+the report tab shows nothing.)
 
-After installing, activate the collectd monitoring plugins and the
-theme (dnsmasq/WAN DNS hardening is §5 above):
+No WAN (fix failed)? Fallback pattern: `apk-tunnel.md`.
+
+## 7. System services (LuCI theme, collectd, watchcat)
+
+Theme and collectd monitoring plugins (dnsmasq/WAN DNS hardening is §5):
+
 ```sh
 ssh root@192.168.0.1 "uci set luci.main.mediaurlbase='/luci-static/material-dark' \
   && uci commit luci \
@@ -165,17 +172,19 @@ ssh root@192.168.0.1 "uci set luci.main.mediaurlbase='/luci-static/material-dark
   && uci commit luci_statistics \
   && /etc/init.d/collectd restart"
 ```
-(luci-app-watchcat instance — everything is default except the failure
+
+luci-app-watchcat instance — everything is default except the failure
 period: reboot after 2 h of continuous unreachability:
+
 ```sh
 uci add watchcat watchcat
 uci set watchcat.@watchcat[-1].period='2h'
 uci commit watchcat && /etc/init.d/watchcat restart
 ```
-)
-No WAN (fix failed)? Fallback pattern: `apk-tunnel.md`.
 
-**After installing adblock, set its startup trigger (required here):**
+## 8. adblock
+
+### Startup trigger (required here)
 
 ```sh
 uci set adblock.global.adb_trigger='wan'
@@ -188,7 +197,67 @@ triggers on br-lan ifup, also pre-internet. Both load an EMPTY
 blocklist at every cold boot. 'wan' fires exactly at DHCP completion
 (when internet actually exists) — and it is the package default.
 
-## 7. Final verification (in this order)
+### Feed set (optimized 2026-11-29, keep exactly this)
+
+```sh
+ssh root@192.168.0.1 "uci add_list adblock.global.adb_feed='adguard'; \
+  uci add_list adblock.global.adb_feed='adguard_tracking'; \
+  uci add_list adblock.global.adb_feed='certpl'; \
+  uci add_list adblock.global.adb_feed='winspy'; \
+  uci add_list adblock.global.adb_feed='hagezi'; \
+  uci add_list adblock.global.adb_feed='doh_blocklist'; \
+  uci add_list adblock.global.adb_hag_feed='wildcard/pro-onlydomains.txt'; \
+  uci set adblock.global.adb_report='1'; \
+  uci commit adblock && /etc/init.d/adblock restart"
+```
+
+GOTCHA: `adb_hag_feed` takes the **file suffix** from
+`/etc/adblock/adblock.categories` (3rd field, e.g.
+`wildcard/pro-onlydomains.txt`), NOT the human label (`multi-pro`) —
+the label fails with `rc: 8` (404) and the feed silently loads without
+its domains. Result: ~517k domains, ~42 MB dnsmasq, ~48 s load, ~90 MB
+RAM free after — fits the 461 MB device.
+
+Why these six (measured against overlap/recall/false positives, Tranco
+top-1M + EasyList as ground truth): `hagezi` multi-PRO is the curated
+ads/tracking core (HaGeZi's own "recommended, low breakage" tier);
+`adguard` + `adguard_tracking` are the EasyList-style ads and CNAME
+trackers (~unique, only 4–5% covered by hagezi); `certpl` daily
+phishing; `winspy` MS telemetry; `doh_blocklist` stops clients from
+bypassing router DNS via DoH (dns.google/cloudflare-dns.com = blocked
+by design). Combined EasyList recall 99.4%. Deliberately NOT used:
+oisd, stevenblack, hblock, stopforumspam (redundant / out of ads scope
+/ worst novelty-per-MB).
+
+### DNS Report
+
+`adb_report='1'` (already in the feed-set command above) enables the
+DNS Report tab (LuCI → Services → Adblock → DNS Report): it
+tcpdump-captures DNS queries on br-lan:53 into `/tmp/adblock-report`
+(interface auto-detected; no repiface needed). Why it "never worked"
+before: it is OFF by default AND requires `tcpdump-mini`, which was
+never installed — with either missing, the tab simply shows nothing
+(no error anywhere). The pcap lives in RAM and resets whenever the
+capture restarts; re-process anytime with
+`/etc/init.d/adblock report` (prints top clients/domains and writes
+`adb_report.jsn` for LuCI).
+
+## 9. Weekly package updates (userspace only, unattended)
+
+```sh
+ssh root@192.168.0.1 'echo "17 4 * * 0 { apk update; apk upgrade; } 2>&1 | logger -t apk-upgrade" > /etc/crontabs/root && /etc/init.d/cron restart'
+```
+
+Sundays 04:17; check with `logread | grep apk-upgrade` (both apk update
+and upgrade output land there — the "OK:" lines prove the run happened).
+Safe on this device: apk writes only the overlay, and `kernel`/`libc`/
+`base-files` are pinned in `/etc/apk/world`, so this never touches the
+boot path. Never run `apk upgrade --latest`/`--available` here (they
+override pins). This is NOT a firmware updater — `owut`/attended
+sysupgrade stay forbidden (ESMT ECC); firmware follows
+`firmware-upgrade.md`.
+
+## 10. Final verification (in this order)
 
 1. Reboot test — the WAN fix must fire by itself if installed:
    `logread | grep qca8k-wan-fix` (a rebind line = bug still present,

@@ -48,7 +48,7 @@ sha1  = 8eef57820bf27220c4e1bddfcf84a4f974a96094
 ```
 
 These match the values documented by the original hardware investigation
-(see `esmt-evidence.md`), proving byte-identical patch output.
+(see `logs/esmt-evidence.md`), proving byte-identical patch output.
 
 ### Patching images
 
@@ -85,7 +85,7 @@ mtd erase rootfs       # mtd19
 ```
 
 Tools copied from https://github.com/843901020/RedMi-AX5400-openwrt-esmt
-(Apache/unknown license, keep attribution). Original analysis: `esmt-evidence.md`
+(Apache/unknown license, keep attribution). Original analysis: `logs/esmt-evidence.md`
 (Chinese, machine-translatable); the full upstream README also lives in that
 GitHub repo.
 

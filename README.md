@@ -70,5 +70,5 @@ flash dialog or attended sysupgrade.
 
 On boot loop, hold Reset while powering on for about 20 seconds until
 `detect button pressed 5 secs` appears in U-Boot. Then follow
-`docs/esmt-evidence.md` section 8 (TFTP with `nand write` to slot 0 at
+`logs/esmt-evidence.md` section 8 (TFTP with `nand write` to slot 0 at
 0xA80000) or reflash from `backups/`. Details in `docs/flash-procedure.md`.

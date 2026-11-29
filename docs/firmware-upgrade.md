@@ -151,7 +151,7 @@ touched.
 
 Boot loop instead? Do not keep power-cycling; the router may flip
 `flag_boot_rootfs` on failed boots. Boot into U-Boot (hold Reset + power
-~20 s) and follow recovery in `flash-procedure.md` / `esmt-evidence.md` §8.
+~20 s) and follow recovery in `flash-procedure.md` / `logs/esmt-evidence.md` §8.
 
 ## Before you start, always
 
