@@ -11,13 +11,14 @@
 | Upstream DNS | 9.9.9.9 (primary) → 185.228.168.16 (fallback), strictorder |
 | Installed plugins | sqm, adblock, tailscale(-community), nlbwmon, statistics, luci-theme-material |
 | Custom service | netcheck-led: yellow power LED steady ON when no internet, 15 s loop (procd, respawn) |
-| WAN | not yet connected (LED indicator will go dark when it is) |
+| WAN | connected: DHCP from ISP router 192.168.10.1 (lease 192.168.10.x) |
+| WAN bug workaround | qca8k rebind in `/etc/rc.local` (see wan-phy-bug.md) — check if still needed on every upgrade |
 | LuCI | http://192.168.0.1, user root — password: see owner's password manager |
 | SSH | root@192.168.0.1:22 (dropbear) |
 
 Pending/TODO:
 
-- [ ] Set up SQM on WAN once internet is connected (limits ~85-90% of real speed)
-- [ ] Activate AdBlock (needs WAN to download lists)
-- [ ] Tailscale login (needs WAN + account)
+- [ ] Set up SQM on WAN now that internet is connected (limits ~85-90% of real speed)
+- [ ] Activate AdBlock (WAN now available to download lists)
+- [ ] Tailscale login (needs account)
 - [ ] Copy `backups/` off this machine (external drive/cloud)

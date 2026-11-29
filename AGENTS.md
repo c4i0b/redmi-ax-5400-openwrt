@@ -22,6 +22,8 @@ attended sysupgrade).
 - `docs/firmware-upgrade.md` — the ONLY safe way to upgrade firmware
   (download → ECC patch → verify 25 bytes + DTB hashes → sysupgrade -n -F)
 - `docs/current-state.md` — device config, deliberate choices, TODOs
+- `docs/wan-phy-bug.md` — WAN port CPU-link bug (openwrt#24696/#26157):
+  symptom, qca8k rebind workaround in /etc/rc.local, removal test
 - `docs/apk-tunnel.md` — installing packages without WAN internet
 
 ## Environment gotchas (host PC)
