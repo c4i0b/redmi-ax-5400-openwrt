@@ -106,9 +106,9 @@ fw_printenv flag_boot_rootfs         # 0
 
 ## 6. Re-check the carried workarounds (every upgrade)
 
-Two workarounds ride on top of upstream bugs. After every flash, verify
-whether each is still needed — both are documented with their upstream
-tracking and removal tests:
+Two bug workarounds ride on top of upstream bugs. After every flash,
+verify whether each is still needed — both are documented with their
+upstream tracking and removal tests:
 
 - **ESMT ECC patch**: if openwrt/openwrt#26663 is fixed in the flashed
   revision (§1 above), official images become safe and patching stops.
@@ -123,7 +123,17 @@ tracking and removal tests:
   ssh root@192.168.0.1 chmod +x /etc/rc.local
   ```
 
-  (`-n` wipes settings, so the fix never survives a flash.)
+Plus one performance setting (not a bug workaround, but easy to miss
+because nothing breaks — speed just silently drops to ~410-480 Mbps):
+
+- **Flow offloading** (`firewall.@defaults[0].flow_offloading=1`, see
+  current-state.md): re-apply after a `-n` flash
+  (`uci set ...; uci commit firewall; fw4 reload`) and spot-check with a
+  single-stream download (expect ≥600 Mbps where the link allows).
+
+(`-n` wipes ALL settings — WiFi/DNS/netcheck-led/flow-offloading come
+back from current-state.md; only the bug workarounds get their own
+verify-then-reapply procedure here.)
 
 When both are fixed upstream, delete the workaround files and the
 corresponding doc sections — they exist only for as long as the bugs do.
