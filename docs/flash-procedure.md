@@ -43,7 +43,7 @@ Performed 2026-11-28. Host OS: Linux PC (`caio`), internet via phone hotspot
 ## Recovery from brick
 
 - U-Boot: hold Reset + power for ~20 s until `detect button pressed 5 secs`,
-  then TFTP restore per `esmt-evidence.md` §8 (write to 0xA80000 = slot 0).
+  then TFTP restore per `logs/esmt-evidence.md` §8 (write to 0xA80000 = slot 0).
 - Stock slot (rootfs_1, mtd19 in stock layout) survives until step 6; the
   full dump in `backups/` restores everything.
 
