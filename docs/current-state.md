@@ -33,8 +33,9 @@ Pending/TODO:
       ~30 MB RSS (the 8.6 MB aggregated adb_list.overall). If memory
       gets tight, dropping adguard_tracking is the big lever (~20 MB).
       Blocking covers ALL clients using the router DNS (wired + both
-      SSIDs); hardcoded client DNS (8.8.8.8) bypasses — firewall DNS
-      redirect would close that if ever needed
+      SSIDs). Kept vanilla: no firewall DNS-redirect — devices with
+      hardcoded DNS (e.g. 8.8.8.8) simply bypass the blocking, by
+      owner's choice
 - [x] Copy `backups/` off this machine (done: private GitHub Release
       `stock-backup-2026-11-28` — dump bundle + patched images, hashes in
       release notes; repo MUST stay private, bdata/0ART are inside)
