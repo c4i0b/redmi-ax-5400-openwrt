@@ -14,7 +14,7 @@ and *should we still carry this workaround* reasoning: `esmt-ecc-bug.md`,
 | Lost | Restored in step |
 |---|---|
 | Root password (becomes empty) | 1 |
-| SSH key (authorized_keys wiped — reinstall the host PC public key) | 1 |
+| SSH key registration (authorized_keys wiped — OWNER re-registers it; the agent never touches it) | 1 |
 | `/etc/rc.local` (WAN PHY fix) | 2 |
 | All UCI config (firewall flow offload, network/WiFi/DNS) | 3, 5 |
 | Custom services (`/usr/bin/netcheck-led`, `/etc/init.d/netcheck-led`) | 4 |
@@ -30,18 +30,29 @@ dmesg | grep -ci "ecc error"     # 0
 mount | head -1                   # /dev/root on /rom type squashfs
 ```
 
-## 1. Root password + SSH key
+## 1. Root password + SSH key registration
 
-Set the root password from the owner's password manager (ask the owner
-interactively — never write it into scripts, commands or logs):
+Right after the flash, key auth is broken (authorized_keys wiped) and
+the root password is empty. Ask the owner to choose ONE of:
+
+- **(a) they register the public key themselves** using the snippet
+  below (owner's hands on the keyboard; no password ever exposed to
+  the agent), or
+- **(b) they provide the root password** for the agent to use
+  transiently with `sshpass -p` (never written to any file, command or
+  log) — the agent then proceeds with the restore steps using that
+  password, but does NOT register the key: key registration is
+  exclusively the owner's action.
+
+Either way, the root password itself must be set first (owner's
+password manager; the owner runs this or dictates the value
+interactively):
 
 ```sh
 ssh root@192.168.0.1 passwd    # value from the owner's password manager
 ```
 
-Then reinstall passwordless key auth so no password is ever needed again
-(key first, ask for the password only if key auth fails — AGENTS.md
-"SSH auth order"):
+Owner key-registration snippet (for the owner to run — not the agent):
 
 ```sh
 scp -O ~/.ssh/id_ed25519.pub root@192.168.0.1:/tmp/
@@ -49,6 +60,10 @@ ssh root@192.168.0.1 'cat /tmp/id_ed25519.pub >> /etc/dropbear/authorized_keys \
   && chmod 600 /etc/dropbear/authorized_keys && rm /tmp/id_ed25519.pub'
 ssh -o BatchMode=yes root@192.168.0.1 'echo KEY_AUTH_OK'   # must succeed
 ```
+
+The agent verifies key auth before relying on it for later steps;
+while it is unavailable, keep asking the owner for the password each
+session (transient `sshpass -p`) — do not cache or store it.
 
 ## 2. WAN PHY fix — test FIRST, install only if the bug persists
 
