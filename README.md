@@ -19,8 +19,10 @@ first as described in `docs/esmt-ecc-bug.md`.**
   regdom `US` (deliberate owner choice). No NSS wifi offload on ipq50xx
   in OpenWrt: wifi throughput much lower than stock (issue #23798),
   not fixable by config
-- LEDs: all GPIO, binary on/off; `yellow:power` = netcheck indicator
-  (ON = no internet), `blue:power` forced dark
+- LEDs: all GPIO, binary on/off; 2 physical LEDs (Power, Internet), each
+  bicolor blue/yellow = 4 sysfs nodes. `yellow:wan` = netcheck indicator
+  (ON = no internet); power LED left to boot diag (`diag.sh`), all off
+  when healthy
 - Resources: 461 MB RAM (≈200 used at idle); SQM `cake` shaping above
   ~300-400 Mbps becomes CPU-bound (dual-core)
 - Partitions (OpenWrt view): mtd18 `ubi_kernel` (0x00A80000, 36 MB) ·

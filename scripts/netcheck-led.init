@@ -7,6 +7,11 @@ STOP=10
 USE_PROCD=1
 
 start_service() {
+  # diag.sh "done" state (end of boot, /etc/init.d/done) turns the running
+  # LED (blue:power) solid ON; undo it here once — S99 runs after done.
+  echo none > /sys/class/leds/blue:power/trigger 2>/dev/null
+  echo 0 > /sys/class/leds/blue:power/brightness 2>/dev/null
+
   procd_open_instance
   procd_set_param command /usr/bin/netcheck-led
   procd_set_param respawn 3600 5 0

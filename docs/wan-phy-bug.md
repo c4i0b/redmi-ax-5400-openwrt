@@ -5,8 +5,8 @@ issue (`esmt-ecc-bug.md`). Diagnosed and worked around 2026-11-29.
 
 ## Symptom
 
-No internet even though the upstream router is fine: yellow power LED on
-(netcheck-led doing its job), `wan` port reports link up at 1Gbps, but
+No internet even though the upstream router is fine: yellow Internet LED
+on (netcheck-led doing its job), `wan` port reports link up at 1Gbps, but
 DHCP gets no answer and static-IP ARP also fails.
 
 ## Diagnosis signature (reproducible at every boot)

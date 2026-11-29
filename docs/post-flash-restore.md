@@ -110,7 +110,7 @@ scp -O scripts/netcheck-led.init root@192.168.0.1:/etc/init.d/netcheck-led
 ssh root@192.168.0.1 'chmod +x /usr/bin/netcheck-led /etc/init.d/netcheck-led \
   && /etc/init.d/netcheck-led enable && /etc/init.d/netcheck-led start'
 ```
-Verify: with internet up, `cat /sys/class/leds/yellow:power/brightness` = 0
+Verify: with internet up, `cat /sys/class/leds/yellow:wan/brightness` = 0
 (allow one 15 s cycle).
 
 ## 5. Base network config
@@ -153,7 +153,7 @@ blocklist at every cold boot. 'wan' fires exactly at DHCP completion
 1. Reboot test — the WAN fix must fire by itself if installed:
    `logread | grep qca8k-wan-fix` (a rebind line = bug still present,
    fix worked; no line AND internet OK = consider removing it)
-2. Internet + LED: ping 9.9.9.9, yellow power LED off
+2. Internet + LED: ping 9.9.9.9, yellow Internet LED off
 3. LuCI: http://192.168.0.1 reachable
 4. Speed: step 3 spot-check
 
