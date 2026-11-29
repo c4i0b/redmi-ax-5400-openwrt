@@ -21,4 +21,6 @@ Pending/TODO:
 - [ ] Set up SQM on WAN now that internet is connected (limits ~85-90% of real speed)
 - [ ] Activate AdBlock (WAN now available to download lists)
 - [ ] Tailscale login (needs account)
-- [ ] Copy `backups/` off this machine (external drive/cloud)
+- [x] Copy `backups/` off this machine (done: private GitHub Release
+      `stock-backup-2026-11-28` — dump bundle + patched images, hashes in
+      release notes; repo MUST stay private, bdata/0ART are inside)
