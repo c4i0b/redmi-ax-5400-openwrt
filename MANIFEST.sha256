@@ -1,0 +1,14 @@
+# sha256 of backups/ (stock, pre-flash dump) + firmware/ (ECC-patched).
+# 'sha256sum -c' ignores these '#' lines. Validated 2026-11-28:
+#  - dump is STOCK (pre-flash): rootfs/rootfs_1/kernel/ubirootfs/overlay
+#    exist ONLY here now (OpenWrt overwrote them on the device)
+#  - duplicates (write same file to both): 0BOOTCONFIG1, 0QSEE_1,
+#    0DEVCFG_1, 0CDT_1, 0APPSBL_1 (identical to their twin's hash below)
+#  - blank 0xFF (nothing to lose): 0TRAINING, crash, crashsyslog, rsvd0;
+#    mtd24 data = 0 bytes
+#  - SENSITIVE (repo must stay private): bdata (SN, miot_key), 0ART
+ce39068b5961c74430efab152e921fe350266e7c78e7b6b6606d3604b52045bc  backups/mtd0_0SBL1.bin
+4359a18ec93aa7fc4c34d017e6e34d8091b14d42176e1d52c988b382db139465  backups/mtd10_0APPSBLENV.bin
+11607cfcc54556b8291327d18013c880e4da4676e5dd634d75d1ab2d522524bc  backups/mtd1_0MIBIB.bin
+ebeba46ffdd29b6bd9b274a6c45b41aabe39ce25c7f3ef8fa35f85b297d6f554  backups/mtd11_0APPSBL.bin
+ebeba46ffdd29b6bd9b274a6c45b41aabe39ce25c7f3ef8fa35f85b297d6f554  backups/mtd12_0APPSBL1.bin
