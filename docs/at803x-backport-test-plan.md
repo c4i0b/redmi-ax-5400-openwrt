@@ -101,12 +101,10 @@ So the test image = OpenWrt main (kernel 6.18.64) + ONLY the backport of
 The agent drives everything else autonomously, start to finish. Plan
 the day around these three:
 
-1. **After the flash boots** — register the SSH key on the router
-   (`post-flash-restore.md` step 1, owner's hands only), or provide the
-   root password transiently (AGENTS.md rules).
-2. **Power cycles** — each cold boot is a 20 s hold, owner's hands.
-   The agent asks, waits, then measures.
-3. **The PR reply** — the agent registers a complete suggested reply
+1. **Power cycles** — each cold boot is a 20 s hold, owner's hands.
+   The agent asks, waits, then measures. (Config preservation removed
+   the post-flash SSH checkpoint — the key survives the flash.)
+2. **The PR reply** — the agent registers a complete suggested reply
    in `logs/`; posting it is yours.
 
 ## Remaining steps — NOT started
@@ -200,33 +198,54 @@ verify structurally, not against those constants:
      required.
 6. Any mismatch: STOP, do not flash, report to the owner.
 
-### 3. Flash + clean test
+### 3. Flash + clean test (REVISED 2026-12-01: keep user config)
 
-- Flash the patched image with `sysupgrade -n -F` (§4 of
-  firmware-upgrade.md: scp to `/tmp/fw.bin`, compare sha256 both sides,
-  then sysupgrade). Pre-flash SSH uses the installed key — it works
-  until the flash wipes it.
-- **OWNER CHECKPOINT 1** — after the router reboots from the flash:
-  first-boot access per `docs/post-flash-restore.md` step 1 (owner
-  registers the SSH key, or provides the root password transiently per
-  AGENTS.md). Request it explicitly and wait; the agent cannot and must
-  not get past this alone.
-- **Do NOT run step 2 of the restore runbook (WAN fix install) before
-  testing** — that step is already "test first, install only if the bug
-  persists" and this IS the test. The image must resolve the WAN link
-  by the kernel patch alone.
-- Install `mdio-tools` for the register reads: if the fix works,
-  WAN/internet is up → plain `apk add mdio-tools`; if it fails, the
-  reverse tunnel (`docs/apk-tunnel.md`). Exact mdio syntax used on this
-  board: `logs/wan-phy-live-validation-2026-11-29.txt`
-  (`mdio 90000.mdio-1 0x04 raw ...`).
-- **Per power cycle — OWNER CHECKPOINT 2**: ask the owner for the 20 s
-  power cycle; then poll `ssh -o BatchMode=yes root@192.168.0.1` every
-  ~10 s (up to 3 min) until the router answers; wait ~60 s for
-  netifd/DHCP to settle; then run the §4 checks and log them under the
-  next boot number. Reading dmesg after the fact loses nothing — the
-  ring buffer keeps the whole boot. The warm reboot needs no owner:
-  plain `ssh ... reboot`.
+Owner preference: do NOT wipe the router (`-n` dropped). Flash with
+plain `sysupgrade -F` so the overlay survives (wifi, root password,
+SSH key, installed packages incl. `mdio-tools`). Consequences:
+
+- The v4 workaround files also survive → they would mask the test.
+  Boot 1 (the sysupgrade boot) is therefore NOT a test boot. After it:
+  verify health, then DISABLE both workaround layers (backup first) and
+  run the clean matrix from boot 2 on (warm reboot + power cycles).
+- SSH key auth works right after the flash (key is in the overlay) —
+  the original checkpoint 1 disappears; the power cycles and the
+  reply posting remain as checkpoints.
+- Extra insurance for the snapshot jump: `sysupgrade -b` backup
+  downloaded to the PC BEFORE flashing.
+
+Flow:
+
+1. Pre-flash: router reachable (`ssh -o BatchMode=yes root@192.168.0.1`),
+   `sysupgrade -b /tmp/backup.tar` → scp to `backups/` on the PC.
+   Record current revision (`ubus call system board`).
+2. Flash the patched image (`scp` to `/tmp/fw.bin`, sha256 both sides,
+   `sysupgrade -F /tmp/fw.bin` — NO `-n`).
+3. Boot 1 (not a test boot): wait for SSH, then verify: ECC health
+   (`dmesg | grep -ci "ecc error"` = 0), mount/rootfs sane, user config
+   intact (wifi SSIDs present, `uci show wireless` non-empty, packages
+   list unchanged), WAN/internet up. Any breakage → stop and report.
+4. Disable the workaround (script it, scp, run — per AGENTS.md quoting
+   rules):
+   - `mv /etc/hotplug.d/iface/09-wan-fix /root/disabled-09-wan-fix`
+   - back up `/etc/rc.local` → strip the WAN-fix block (keep the rest)
+   - `/root/wan-rebind.sh` stays (manual rescue only, never runs alone)
+   - check watchcat: if it reboots on WAN ping loss, disable that
+     instance for the test window (it would inject fake reboots)
+5. Boot 2 = warm reboot (agent-run) — first CLEAN test boot.
+   Boots 3..N = cold power cycles (OWNER CHECKPOINT — 20 s hold),
+   then poll `ssh -o BatchMode=yes root@192.168.0.1` every ~10 s
+   (up to 3 min) until the router answers, wait ~60 s for netifd/DHCP
+   to settle, run the §4 checks, log as the next boot number. Reading
+   dmesg after the fact loses nothing — the ring buffer keeps the whole
+   boot.
+6. After the matrix: re-enable the workaround only if the test FAILED
+   (§6); on PASS leave it disabled and fold the outcome into
+   `wan-phy-bug.md` (removal criteria there).
+
+`mdio-tools` survives the flash (overlay) — no apk/tunnel needed for
+register reads. Exact mdio syntax: `logs/wan-phy-live-validation-
+2026-11-29.txt` (`mdio 90000.mdio-1 0x04 raw ...`).
 
 ### 4. Test matrix (log to `logs/wan-phy-at803x-backport-test-<date>.txt`)
 
