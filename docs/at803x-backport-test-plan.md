@@ -73,12 +73,15 @@ So the test image = OpenWrt main (kernel 6.18.64) + ONLY the backport of
 
 ## Preparation — DONE (2026-11-30)
 
-- Tree: `~/Projects/openwrt`, main @ `43276866f7fd` (shallow clone).
+- Tree: `~/Projects/openwrt`, main @ `eb9e4148d4e9` (shallow clone;
+  bumped 2026-12-01 from 43276866f7fd — newer tip available, kernel
+  6.18.64 unchanged, no at803x/qca8k changes).
 - Kernel: **6.18.64** (`target/linux/generic/kernel-6.18`).
 - DAC fix present in the pristine tarball:
   `FIELD_PREP(IPQ5018_PHY_DAC_MASK` in `drivers/net/phy/qcom/at803x.c`
   (before any OpenWrt patch).
-- Backport created and committed **locally** (`53a1499`, never pushed):
+- Backport created and committed **locally** (`de6d19a`, re-applied on
+  the bumped base; never pushed):
   `target/linux/qualcommax/patches-6.18/0092-v7.4-net-phy-qcom-at803x-Apply-IPQ5018-analog-settings-at-probe.patch`
   - Upstream commit message preserved verbatim (mbox headers, `Fixes:`,
     sign-offs, Link, diffstat — git-am compatible, formality-check clean).
@@ -115,8 +118,10 @@ the day around these three:
 distrobox enter xmir -- bash -lc 'cd ~/Projects/openwrt && git log --oneline -2 && quilt --version && which gawk && grep -E "^CONFIG_TARGET_qualcommax" .config'
 ```
 
-- `git log --oneline -2` must show exactly `53a1499` (backport) on top of
-  `4327686` (main @ 2026-12-01). **Never `git pull`/`reset` this tree** —
+- `git log --oneline -2` must show exactly `de6d19a` (backport) on top of
+  `eb9e414` (main @ 2026-12-01, bumped from 43276866f7fd the same day —
+  kernel still 6.18.64, nothing in at803x/qca8k changed, quilt stack
+  re-verified clean). **Never `git pull`/`reset` this tree** —
   the Tested-by is only valid for this exact `main + 0092` state.
   On any mismatch (or a missing tree/`.config`): STOP and report to the
   owner; do not repair or re-clone autonomously. The backport is
@@ -131,8 +136,11 @@ distrobox enter xmir -- bash -lc 'cd ~/Projects/openwrt && git log --oneline -2 
   `make`'s prereq check fails without them.
 - `.config` must show `CONFIG_TARGET_qualcommax=y`,
   `CONFIG_TARGET_qualcommax_ipq50xx=y`,
-  `CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_xiaomi_redmi_ax5400=y`. If
-  missing, write those three lines into `.config` and run `make defconfig`.
+  `CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_xiaomi_redmi-ax5400=y`
+  — **dash, not underscore**: an underscored symbol is silently
+  dropped by defconfig and the build falls back to another device
+  (bit us on 2026-12-01). If missing, write those three lines into
+  `.config`, run `make defconfig`, re-grep to confirm.
 - `ethtool` is NOT installed after a `-n` flash — use sysfs for the §4
   speed/carrier checks; install `mdio-tools` (and `ethtool`) only for
   the register reads, via WAN or the reverse tunnel.
@@ -307,7 +315,7 @@ Environment and build:
 - Device: Xiaomi Redmi AX5400 (RA74), qualcommax/ipq5018. eth0 = WAN via
   the QCA8337 PHY4 (port 5) to IPQ5018 GE PHY CPU link (no cable between
   them); eth1 = LAN via QCA8337 port 6 SGMII.
-- OpenWrt current main 43276866f7fd (2026-12-01), kernel 6.18.64,
+- OpenWrt current main eb9e4148d4e9 (2026-12-01), kernel 6.18.64,
   self-built (aarch64_cortex-a53/musl), built <build-date>.
 - On top of main: exactly one patch — the backport of 17baf30a0e64 as
   target/linux/qualcommax/patches-6.18/0092-v7.4-net-phy-qcom-at803x-
