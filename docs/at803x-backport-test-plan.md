@@ -5,6 +5,48 @@
 > `docs/wan-phy-bug.md`. It exists only because the owner asked for a
 > written plan while the test is pending.
 
+## Context — PR #25225 timeline (what we said, what came back)
+
+Device bug behind all of this: the RA74 WAN port is dead at every
+unpatched boot (openwrt/openwrt#24696, same failure on #26157) — the
+QCA8337 PHY4 ↔ IPQ5018 GE PHY CPU link never negotiates. Local
+authority for diagnosis and the v4 workaround: `docs/wan-phy-bug.md`.
+
+- **2026-09-16** — Yongzhaooo (PR author) opens #25225, "kernel: qca8k:
+  restore QCA8337 PHY-to-PHY CPU links": disable SmartSpeed on PHY CPU
+  links, plus a generic DSA change passing PHY flags to shared ports
+  (`709`). Fixes #24696.
+- **2026-09-17** — robimarko (maintainer): "The generic DSA patch needs
+  to go upstream." PR restructured; `709` sent to netdev as RFC — the
+  PR stays open, blocked on upstream review.
+- **2026-10-02 / 10-20** — Yongzhaooo's status updates: the SmartSpeed
+  patch is only a workaround. Real cause: the at803x driver wrote the
+  IPQ5018 GE PHY analog settings only at MAC attach (~39 s post-probe),
+  so the first autoneg ran on reset defaults and SmartSpeed downshifted
+  both ends. Two fixes accepted upstream; the PR will drop the
+  SmartSpeed patch and backport the probe fix instead.
+- **2026-11-29 — us (c4i0b)**, register-level confirmation
+  ([comment](https://github.com/openwrt/openwrt/pull/25225#issuecomment-7256911557)):
+  in the broken boot the QCA8337 PHY4 loses its 1000BASE-T advertisement
+  (reg 0x09 `0x0600`→`0x0400`) while the IPQ5018 GE side keeps its own
+  (`0x0200`) — autoneg never completes. From the settled broken state,
+  the patch's register writes (clear SmartSpeed, restore adv, restart
+  autoneg) brought the link up in ~4 s with no rebind; but the same
+  writes from userspace at boot worked only ~1 in 4 boots (PHYs still
+  mid downshift) — which supports a driver-level fix. Also noted: the
+  failure hits target/qualcommax too (worth a label), and the GE side
+  has SmartSpeed enabled as well (reg 0x14 = `0x282c`). Closed with:
+  "I plan to build an image with this patch and report back with a
+  Tested-by."
+- **2026-11-30 — Yongzhaooo's reply**
+  ([comment 7291675706](https://github.com/openwrt/openwrt/pull/25225#issuecomment-7291675706)):
+  confirms our dumps match his board's; redirects our planned build —
+  don't spend it on the SmartSpeed patch (it will be dropped), test
+  **main + only the 17baf30a0e64 backport** instead (next section). On
+  #26157 he reads our data as pointing at PHY initialization rather
+  than conduit ordering (#26511 takes that route), since our GE PHY
+  keeps advertising 1000BASE-T in the broken state.
+
 ## The ask
 
 Yongzhaooo's reply to our register-level confirmation
