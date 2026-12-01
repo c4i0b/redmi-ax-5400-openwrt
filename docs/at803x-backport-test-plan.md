@@ -96,58 +96,137 @@ So the test image = OpenWrt main (kernel 6.18.64) + ONLY the backport of
   `gawk`, `libncurses-dev`. If the build proceeds, move them into the
   `Containerfile` and rebuild the box per `docs/tooling.md` invariants.
 
+## Owner checkpoints (the ONLY points this run needs you)
+
+The agent drives everything else autonomously, start to finish. Plan
+the day around these three:
+
+1. **After the flash boots** — register the SSH key on the router
+   (`post-flash-restore.md` step 1, owner's hands only), or provide the
+   root password transiently (AGENTS.md rules).
+2. **Power cycles** — each cold boot is a 20 s hold, owner's hands.
+   The agent asks, waits, then measures.
+3. **The PR reply** — the agent registers a complete suggested reply
+   in `logs/`; posting it is yours.
+
 ## Remaining steps — NOT started
 
 ### 0. Resume check (run this first in a fresh session)
 
 ```sh
-distrobox enter xmir -- bash -lc 'cd ~/Projects/openwrt && git log --oneline -2 && quilt --version && which gawk'
+distrobox enter xmir -- bash -lc 'cd ~/Projects/openwrt && git log --oneline -2 && quilt --version && which gawk && grep -E "^CONFIG_TARGET_qualcommax" .config'
 ```
 
 - `git log --oneline -2` must show exactly `53a1499` (backport) on top of
   `4327686` (main @ 2026-12-01). **Never `git pull`/`reset` this tree** —
   the Tested-by is only valid for this exact `main + 0092` state.
+  On any mismatch (or a missing tree/`.config`): STOP and report to the
+  owner; do not repair or re-clone autonomously. The backport is
+  re-derivable from `dist/upstream/17baf30a0e64.patch` + the recipe in
+  the Preparation section, but that is the owner's call.
+- **Check the PR thread first** (`gh pr view 25225 --repo openwrt/openwrt
+  --comments`): if Yongzhaooo or a maintainer posted after 2026-11-30,
+  re-read before building — the scope may have moved (he may carry the
+  backport in the PR himself by then).
 - If `quilt`/`gawk` are missing (box was recreated since 2026-11-30),
   re-install one-off: `sudo apt-get install -y quilt gawk libncurses-dev`.
   `make`'s prereq check fails without them.
-- `ethtool` is NOT installed after a `-n` flash — use sysfs for the
-  speed/carrier checks above; install `mdio-tools` (and `ethtool`) only
-  for the register reads, via WAN or the reverse tunnel.
+- `.config` must show `CONFIG_TARGET_qualcommax=y`,
+  `CONFIG_TARGET_qualcommax_ipq50xx=y`,
+  `CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_xiaomi_redmi_ax5400=y`. If
+  missing, write those three lines into `.config` and run `make defconfig`.
+- `ethtool` is NOT installed after a `-n` flash — use sysfs for the §4
+  speed/carrier checks; install `mdio-tools` (and `ethtool`) only for
+  the register reads, via WAN or the reverse tunnel.
 
 ### 1. Build the image
 
+Background run with a log — the first build compiles the toolchain
+(30–60+ min; subsequent builds are incremental):
+
 ```sh
-distrobox enter xmir -- bash -lc 'cd ~/Projects/openwrt && make -j$(nproc)'
+distrobox enter xmir -- bash -lc 'cat > ~/build-test-image.sh <<"EOF"
+cd ~/Projects/openwrt
+df -h . | tail -1
+make -j"$(nproc)"
+echo "BUILD_RC=$?"
+EOF
+rm -f /tmp/build.log; nohup bash ~/build-test-image.sh > /tmp/build.log 2>&1 & disown; echo started'
+# poll: distrobox enter xmir -- bash -lc 'tail -2 /tmp/build.log; grep BUILD_RC /tmp/build.log && echo BUILD_DONE'
 ```
 
-- First build compiles the toolchain (expect 30–60+ min; subsequent
-  builds are incremental).
+- Sanity first: the build needs ~15–20 GB free (the df line above).
+- If `make` fails on a missing host tool (the prereq check does not
+  cover everything — rsync/unzip and friends): one-off
+  `sudo apt-get install -y <tool>` inside the box and rerun. Do not
+  edit the `Containerfile` mid-run.
+- If it fails on a missing feed package:
+  `./scripts/feeds update -a && ./scripts/feeds install -a`, then rerun.
 - Output: `bin/targets/qualcommax/ipq50xx/openwrt-qualcommax-ipq50xx-
-  xiaomi_redmi-ax5400-squashfs-sysupgrade.bin`.
+  xiaomi_redmi-ax5400-squashfs-sysupgrade.bin`. Record its sha256 in
+  the test log before moving on.
 - The tree must stay exactly `main + 0092`. Do NOT merge the PR branch,
   do NOT add 709/SmartSpeed patches — anything else invalidates the
-  Tested-by. If Yongzhaooo updates the PR before we flash, re-read his
-  latest instructions.
+  Tested-by.
 
-### 2. ECC patch + verification (MANDATORY)
+### 2. ECC patch + verification (MANDATORY — adapted for a self-built image)
 
-`docs/firmware-upgrade.md` §1 (re-check openwrt/openwrt#26663 status —
-expected still open) and §2–§3 (extract kernel.itb → `_fitpatch.py` →
-25 bytes changed, DTB crc32 `0xc0eb1050`, sha1
-`8eef57820bf27220c4e1bddfcf84a4f974a96094`). No exceptions.
+The reference hashes (crc32 `0xc0eb1050`, sha1
+`8eef57820bf27220c4e1bddfcf84a4f974a96094`) pin the **snapshot's**
+DTB. This image is self-built, so its DTB can differ byte-wise —
+verify structurally, not against those constants:
+
+1. Check openwrt/openwrt#26663 is still unfixed (firmware-upgrade.md §1).
+2. Stage in `firmware/` (gitignored): copy the built sysupgrade.bin
+   there, extract `kernel.itb` from the tar (firmware-upgrade.md §2a).
+3. `python3 scripts/ecc/_fitpatch.py kernel.itb kernel-p4.itb 4` — the
+   output MUST contain at least one `nand-ecc-strength 8 -> 4` line
+   (one occurrence expected — count and log them).
+4. In-place overwrite into the staged tar copy (§2c; the script keeps
+   lengths equal — the assert must hold).
+5. Verification:
+   - `cmp -l` original vs patched: every differing byte must be a DTB
+     `nand-ecc-strength` byte or sit inside the fdt-1 hash-1/hash-2
+     values the script printed offsets for. ~25 bytes expected
+     (1 DTB + 4 crc + 20 sha1); fewer is legitimate (a recomputed hash
+     byte can coincide unchanged); anything outside those offsets =
+     STOP.
+   - Re-walk the patched `kernel-p4.itb` with the `_fitpatch.py` FDT
+     walker: every `nand-ecc-strength` node reads 4, and fdt-1
+     hash-1/hash-2 match the recomputed DTB hashes.
+   - Record the printed new crc32/sha1 in the test log — these are THE
+     reference values for this image (also into the release notes).
+     Equal to the snapshot values = DTB unchanged; note it, not
+     required.
+6. Any mismatch: STOP, do not flash, report to the owner.
 
 ### 3. Flash + clean test
 
-- Flash with `sysupgrade -n -F` (§4). First-boot access per
-  `docs/post-flash-restore.md` step 1 (owner registers the SSH key or
-  provides the password transiently).
+- Flash the patched image with `sysupgrade -n -F` (§4 of
+  firmware-upgrade.md: scp to `/tmp/fw.bin`, compare sha256 both sides,
+  then sysupgrade). Pre-flash SSH uses the installed key — it works
+  until the flash wipes it.
+- **OWNER CHECKPOINT 1** — after the router reboots from the flash:
+  first-boot access per `docs/post-flash-restore.md` step 1 (owner
+  registers the SSH key, or provides the root password transiently per
+  AGENTS.md). Request it explicitly and wait; the agent cannot and must
+  not get past this alone.
 - **Do NOT run step 2 of the restore runbook (WAN fix install) before
   testing** — that step is already "test first, install only if the bug
   persists" and this IS the test. The image must resolve the WAN link
   by the kernel patch alone.
-- Install `mdio-tools` for register reads: if the fix works, WAN/internet
-  is up → normal `apk`; if it fails, use the reverse tunnel
-  (`docs/apk-tunnel.md`).
+- Install `mdio-tools` for the register reads: if the fix works,
+  WAN/internet is up → plain `apk add mdio-tools`; if it fails, the
+  reverse tunnel (`docs/apk-tunnel.md`). Exact mdio syntax used on this
+  board: `logs/wan-phy-live-validation-2026-11-29.txt`
+  (`mdio 90000.mdio-1 0x04 raw ...`).
+- **Per power cycle — OWNER CHECKPOINT 2**: ask the owner for the 20 s
+  power cycle; then poll `ssh -o BatchMode=yes root@192.168.0.1` every
+  ~10 s (up to 3 min) until the router answers; wait ~60 s for
+  netifd/DHCP to settle; then run the §4 checks and log them under the
+  next boot number. Reading dmesg after the fact loses nothing — the
+  ring buffer keeps the whole boot. The warm reboot needs no owner:
+  plain `ssh ... reboot`.
 
 ### 4. Test matrix (log to `logs/wan-phy-at803x-backport-test-<date>.txt`)
 
@@ -170,13 +249,106 @@ Key differentiator: **SmartSpeed stays enabled** (PHY4 `0x082c`, GE
 root-cause fix works, as opposed to the SmartSpeed workaround which
 disables it. Include boot count (e.g. "5/5 boots clean") in the report.
 
-### 5. Report (owner writes the comment, not the agent)
+Decision rule: **PASS** = every row green on every boot. One single red
+row (carrier 0, RX 0, no lease, sub-gigabit) = **FAIL** → §6 fail
+branch, even if every other boot is clean. Timing evidence must use
+`dmesg` timestamps (monotonic from kernel start), never `logread`
+wall-clock — no RTC on this router, ntpd jumps the clock mid-boot
+(`wan-phy-bug.md`).
 
-- `Tested-by` for qualcommax/ipq5018 (Redmi AX5400 RA74) on PR #25225,
-  with the register table and boot counts.
-- Owner decision: whether to mention the local ESMT ECC DTB patch in
-  the comment (DTB-only, does not touch the driver under test — pure
-  transparency question, not correctness).
+### 4b. Piggyback checks (near-zero extra cost, high value to the PR)
+
+- **Full `dmesg` + `logread` capture per boot** into the log file. The
+timestamped sequence probe → PHY link → netifd/udhcpc is the direct
+evidence for Yongzhaooo's mechanism: with the fix, the CPU link must
+come up at probe time, not ~+39 s at MAC attach. A plain "works" does
+not distinguish the two.
+- **WAN throughput sanity** once internet is up (owner's usual
+speedtest/transfer): no regression vs. the daily-driver baseline.
+Analog settings applied earlier should cost nothing, but this is the
+first time this board runs the DAC + probe fixes together.
+- **Soak**: keep the test image running for a few hours (ideally
+overnight) before posting the Tested-by. Best combined with running
+the rest of the restore runbook (minus step 2) so the router is the
+actual daily driver — realistic traffic. `netcheck-led` (restore step
+4) doubles as the soak watchdog: yellow Internet LED = WAN down.
+Re-check carrier, error counters and the `ecc error` count at the end.
+
+### 5. Suggested reply — agent registers it, never posts
+
+When §4/§4b are done, fill the template below **completely**: every
+slot, every boot, every register value, every timing — detail beyond
+what seems necessary is fine. Write the result to
+`logs/pr25225-suggested-reply-<date>.md` and reference it from the test
+log. The agent NEVER posts it to GitHub — posting is owner checkpoint 3.
+On FAIL, fill the failure block instead, same completeness.
+
+```text
+Environment and build:
+- Device: Xiaomi Redmi AX5400 (RA74), qualcommax/ipq5018. eth0 = WAN via
+  the QCA8337 PHY4 (port 5) to IPQ5018 GE PHY CPU link (no cable between
+  them); eth1 = LAN via QCA8337 port 6 SGMII.
+- OpenWrt current main 43276866f7fd (2026-12-01), kernel 6.18.64,
+  self-built (aarch64_cortex-a53/musl), built <build-date>.
+- On top of main: exactly one patch — the backport of 17baf30a0e64 as
+  target/linux/qualcommax/patches-6.18/0092-v7.4-net-phy-qcom-at803x-
+  Apply-IPQ5018-analog-settings-at-probe.patch, produced by quilt-import
+  of the upstream mbox + quilt refresh against the 6.18.64 OpenWrt stack
+  (removes the +14-line offset vs the 0089 at803x clock backport; applies
+  clean in series order, no fuzz). No SmartSpeed patch, no 709.
+  20f3599d85b4 is already in 6.18.64, so this is exactly the
+  main + backport-only combination you could not vouch for.
+- Local board note: the image carries a DTB-only nand-ecc-strength 8->4
+  binary patch for this unit's ESMT NAND (openwrt#26663); it touches no
+  driver under test.
+
+Test: <N> boots — 1 sysupgrade boot, <n> cold power cycles (20 s off,
+owner-performed), 1 warm reboot. Result: <all clean / failure on boot(s)
+<k>>.
+
+Per-boot results:
+| boot | type | carrier | RX>0 | DHCP | eth0 speed | PHY4 r0x09 | GE r0x09 | link-up (dmesg s) |
+|------|------|---------|------|------|------------|------------|----------|-------------------|
+| 1    | sysupgrade | <fill> | <fill> | <fill> | <fill> | <fill> | <fill> | <fill> |
+<one row per boot, all filled>
+
+Registers after boot, mdio-tools (identical across all boots):
+  QCA8337 PHY4  90000.mdio-1:04: r0x00 <v>, r0x01 <0x796d>, r0x04 <v>,
+  r0x05 <v>, r0x09 <0x0600>, r0x0a <v>, r0x14 <0x082c>
+  IPQ5018 GE    88000.mdio-1:07: r0x00 <v>, r0x01 <v>, r0x04 <v>,
+  r0x05 <v>, r0x09 <0x0200>, r0x0a <v>, r0x14 <0x282c>
+SmartSpeed stays enabled on both ends (0x082c / 0x282c) with the link
+at 1000BASE-T — the root-cause fix, not the workaround (the SmartSpeed
+patch in the PR disables it instead).
+
+Timing (dmesg timestamps, monotonic from kernel start):
+- at803x / IPQ5018 GE PHY probe: ~<t0> s
+- eth0 carrier / CPU link up:    ~<t1> s
+  (previously: only at MAC attach ~+39 s — and it never completed,
+  carrier 0 forever)
+- netifd opens wan / udhcpc:     ~<t2> s
+- DHCP lease:                    ~<t3> s
+dmesg excerpts:
+<relevant lines pasted>
+
+Throughput and stability:
+- WAN transfer: <down>/<up> Mbps (<method>) vs <baseline> on the
+  previous snapshot — no regression.
+- packet loss 0 %, eth0 RX/TX errors 0 (`ip -s link`, `ethtool -S`).
+- soak: <h> h uptime under normal traffic; carrier stable;
+  dmesg ecc errors: 0.
+
+<FAIL block — only on failure: what happened on which boot, the same
+register table read in the broken state, what the live MDIO experiment
+(2026-11-29 comment) did on this image, plus full dmesg/logread in the
+linked log>
+
+Happy to re-test with your updated PR branch, or the #26511 ordering
+route, if that would help.
+
+Tested-by: <name> <email> (Xiaomi Redmi AX5400 / RA74,
+qualcommax/ipq5018, kernel 6.18.64)
+```
 
 ### 6. Aftermath
 
@@ -184,14 +356,33 @@ disables it. Include boot count (e.g. "5/5 boots clean") in the report.
   workaround-removal criterion there shifts from "PR #25225 merged" to
   "this at803x backport lands in OpenWrt main"; archive the flashed
   image as a release per `docs/release-policy.md`; delete this doc.
-- **Fail** → restore the v4 workaround (`docs/post-flash-restore.md`
-  step 2), and still report the failure data to the PR — a clean
+  A pass also settles the ordering question for RA74: the backport
+  alone, with no conduit-ordering change (#26511), fixes the board —
+  confirming Yongzhaooo's "PHY initialization, not ordering" reading.
+- **Fail** (any broken boot) → BEFORE restoring anything, from the
+  broken state on the test image:
+  1. capture full `dmesg`, `logread` and eth0 counters to the log file;
+  2. re-run the live MDIO experiment from `wan-phy-bug.md` (clear
+     SmartSpeed + restore adv + restart autoneg on PHY4) — if it still
+     brings the link up, the mechanism holds on current main and the
+     backport alone is insufficient;
+  3. optional phase 2 (owner's call, costs a second build+flash):
+     main + #26511 only, or main + #26511 + backport, to split
+     initialization vs ordering — only worth it if the upstream thread
+     still needs that answer after seeing the failure data.
+  Then restore the v4 workaround (`docs/post-flash-restore.md` step 2)
+  and still report the failure data to the PR — a clean
   main+backport-only failure would falsify the root-cause theory and is
   exactly the signal Yongzhaooo lacks.
+- Either way, commit `logs/wan-phy-at803x-backport-test-<date>.txt` and
+  `logs/pr25225-suggested-reply-<date>.md` to the repo (raw evidence
+  lives in `logs/`, in git) — they back the posted reply.
 
 ## Guardrails
 
-- Never flash an unverified image (AGENTS.md; ECC patch + hashes).
-- Owner performs power cycles; agent never writes PR comments or
-  handles passwords/keys.
-- If anything in §2/§3 fails the verification: STOP, no flash.
+- Never flash an unverified image (AGENTS.md; §2 structural checks).
+- The agent runs autonomously BETWEEN the three owner checkpoints; at a
+  checkpoint it asks and waits. It never writes PR comments, never
+  handles passwords/keys, never registers the SSH key itself.
+- If anything in §0/§2/§3 fails its verification: STOP, no flash, no
+  improvised repair — report to the owner and wait.
