@@ -26,7 +26,7 @@ workaround* reasoning: `esmt-ecc-bug.md`, `wan-phy-bug.md`, and
 ## What a `sysupgrade -n` (or fresh install) actually wipes
 
 | Lost | Restored in step |
-|---|---|
+| --- | --- |
 | Root password (only with `-n`; keep-settings preserves it) | 1 |
 | SSH key registration (only with `-n`; keep-settings preserves it — OWNER re-registers it when lost; the agent never touches it) | 1 |
 | All UCI config (only with `-n`; keep-settings preserves it) | 3, 5 |
@@ -86,10 +86,12 @@ session (transient `sshpass -p`) — do not cache or store it.
 
 The flashed image carries the at803x probe-fix backport (`wan-phy-bug.md`
 "Current state"), so expect the link up by itself:
+
 ```sh
 cat /sys/class/net/eth0/carrier      # 1
 grep -E "^ *eth0:" /proc/net/dev     # RX packets > 0
 ```
+
 If carrier 0 / RX 0, the flashed image does not carry the backport: see
 `wan-phy-bug.md` "Firmware upgrade criterion" before anything else. The
 v4 workaround scripts in `scripts/wan/` are contingency only.
@@ -100,6 +102,7 @@ v4 workaround scripts in `scripts/wan/` are contingency only.
 uci set firewall.@defaults[0].flow_offloading=1
 uci commit firewall && fw4 reload
 ```
+
 A/B measured on this device (2026-11-29): software NAT ~410-480 Mbps
 single-stream; with offload ~640-720 Mbps sustained (peak 790), CPU ~0%
 under load, ping 3.9 ms / 0% loss. Spot-check: single-stream download
@@ -116,6 +119,7 @@ scp -O scripts/netcheck-led.init root@192.168.0.1:/etc/init.d/netcheck-led
 ssh root@192.168.0.1 'chmod +x /usr/bin/netcheck-led /etc/init.d/netcheck-led \
   && /etc/init.d/netcheck-led enable && /etc/init.d/netcheck-led start'
 ```
+
 Verify: with internet up, `cat /sys/class/leds/yellow:wan/brightness` = 0
 (allow one 15 s cycle).
 
@@ -131,6 +135,7 @@ Verify: with internet up, `cat /sys/class/leds/yellow:wan/brightness` = 0
   (dnsmasq). `noresolv` on dnsmasq + `peerdns=0` + fixed `dns` on wan/wan6,
   otherwise the ISP ONU's DHCP DNS (192.168.10.1, 114.114.114.114, 8.8.8.8)
   leaks in as a fallback and the router's own lookups bypass the pair:
+
   ```sh
   uci set dhcp.@dnsmasq[0].noresolv='1'      # dnsmasq: ONLY the server pair
   uci set network.wan.peerdns='0'
@@ -140,6 +145,7 @@ Verify: with internet up, `cat /sys/class/leds/yellow:wan/brightness` = 0
   uci add_list network.wan6.dns='2620:fe::fe'     # Quad9 IPv6
   uci commit dhcp network && /etc/init.d/dnsmasq restart && ifup wan wan6
   ```
+
   Verify: `/tmp/resolv.conf.d/resolv.conf.auto` lists only the fixed pair
   (+ `2620:fe::fe`), no 192.168.10.1/114.114.114.114.
 
@@ -272,6 +278,17 @@ capture restarts; re-process anytime with
 `/etc/init.d/adblock report` (prints top clients/domains and writes
 `adb_report.jsn` for LuCI).
 
+Third gotcha, found 2026-12-01: the tab does NOT auto-generate. Its
+initial load only reads the last generated `adb_report.jsn` (init
+`report json`), and nothing generates it except the tab's Refresh button
+(`report gen`) or a manual run. After a restore the tab is therefore
+empty. Feed it hourly with a cron entry (installed on the router
+2026-12-01):
+
+```sh
+ssh root@192.168.0.1 'grep -q adblock /etc/crontabs/root || echo "23 * * * * /etc/init.d/adblock report >/dev/null 2>&1" >> /etc/crontabs/root && /etc/init.d/cron restart'
+```
+
 ## 9. Weekly package updates (userspace only, unattended)
 
 On keep-settings the cron line survives (verify with
@@ -296,7 +313,7 @@ sysupgrade stay forbidden (ESMT ECC); firmware follows
    itself. `logread | grep qca8k-wan-fix` must show NO lines (a rebind line
    would mean the v4 workaround got reinstalled: remove it)
 2. Internet + LED: ping 9.9.9.9, yellow Internet LED off
-3. LuCI: http://192.168.0.1 reachable
+3. LuCI: <http://192.168.0.1> reachable
 4. Speed: step 3 spot-check
 
 Then archive the flashed image: `firmware-upgrade.md` §7 (`release-policy.md`).

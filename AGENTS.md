@@ -22,14 +22,16 @@ attended sysupgrade).
 - `docs/flash-procedure.md` — full flash runbook + brick recovery
   (U-Boot: hold Reset + power ~20 s; write to slot 0 at 0xA80000)
 - `docs/firmware-upgrade.md` — the ONLY safe way to upgrade firmware
-  (download → ECC patch → verify 25 bytes + DTB hashes → sysupgrade -n -F)
+  (build main + backport → ECC patch + structural verification →
+  `sysupgrade -F` keep-settings)
 - `docs/post-flash-restore.md` — ordered runbook for EVERYTHING a flash
   wipes (root password, WAN fix, flow offloading, netcheck-led, config,
   packages); covers both upgrade and fresh install paths; restore values
   are inlined there (single source — the router itself is the live truth)
 - `docs/wan-phy-bug.md` — WAN port CPU-link bug (openwrt#24696/#26157):
-  symptom, v4 workaround (MDIO fix + qca8k rebind fallback, hotplug +
-  rc.local), root-cause validation for PR #25225, removal test
+  FIXED on this device by the at803x backport (`17baf30a0e64`); upgrade
+  criterion while it is not in OpenWrt main, contingency scripts, durable
+  device facts
 - `docs/apk-tunnel.md` — installing packages without WAN internet
 
 Hardware facts live in the README. TODOs live in the README.

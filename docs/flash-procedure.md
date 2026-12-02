@@ -5,10 +5,11 @@ Performed 2026-11-28. Host OS: Linux PC (`caio`), internet via phone hotspot
 
 ## Why each tool exists
 
-- **xmir-patcher** (https://github.com/openwrt-xiaomi/xmir-patcher):
-  exploits stock firmware web API to enable SSH. Host Python 3.15 is too new
-  for its `ssh2-python` dep → run it inside a distrobox with Ubuntu 22.04
-  (Python 3.10). The container shares the host network namespace.
+- **xmir-patcher** (<https://github.com/openwrt-xiaomi/xmir-patcher>):
+  exploits stock firmware web API to enable SSH. Run it inside the repo's
+  distrobox box (`docs/tooling.md`: `ssh2-python` builds on Python 3.13
+  there; host Python is too new). The container shares the host network
+  namespace.
 - **ECC patchers**: see `esmt-ecc-bug.md` — mandatory for this NAND.
 
 ## Steps (condensed)
@@ -27,25 +28,45 @@ Performed 2026-11-28. Host OS: Linux PC (`caio`), internet via phone hotspot
    `nmcli con mod "Wired connection 1" ipv4.method manual \
    ipv4.addresses 192.168.1.100/24` (no gateway).
 6. **Permanent install** (via SSH root@192.168.1.1, password root):
+
    ```sh
    mtd erase ubi_kernel
    mtd erase rootfs
    # scp patched sysupgrade.bin → /tmp/fw.bin
    sysupgrade -n -F /tmp/fw.bin
    ```
+
    Boot loop at this point = ECC patch wrong or partitions not erased.
 7. **Post-install**: follow **`docs/post-flash-restore.md`** top to bottom
-   (root password, WAN PHY fix, flow offloading, netcheck-led, base
+   (root password, WAN check, flow offloading, netcheck-led, base
    config, LuCI + plugins, reboot test). Snapshot images ship without a
    web UI — step 6 of that runbook installs LuCI.
 8. **Reboot test** before declaring success: config must survive.
 
 ## Recovery from brick
 
-- U-Boot: hold Reset + power for ~20 s until `detect button pressed 5 secs`,
-  then TFTP restore per `logs/esmt-evidence.md` §8 (write to 0xA80000 = slot 0).
-- Stock slot (rootfs_1, mtd19 in stock layout) survives until step 6; the
-  full dump in `backups/` restores everything.
+- U-Boot: hold Reset + power for ~20 s until `detect button pressed 5 secs`
+  appears, press Enter for the `IPQ5018#` prompt.
+- Load the ECC-patched initramfs via TFTP and write it to slot 0 (mtd18,
+  0xA80000, 36 MB region). Writing to slot 0 boots regardless of
+  `flag_boot_rootfs`: stock's `bootmiwifi` rewrites the U-Boot env at
+  every boot and flips the flag, so setenv/saveenv never survives
+  (measured; that is why the manual flag fix does not work).
+
+  ```text
+  IPQ5018# tftpboot 0x44000000 openwrt-...-initramfs-factory.ubi
+  IPQ5018# nand erase 0xA80000 0x2400000
+  IPQ5018# nand write 0x44000000 0xA80000 <image-size>
+  IPQ5018# reset
+  ```
+
+  0x44000000 is the load address; image size is the byte count tftpboot
+  reports (0xF80000 at the time of the original recovery).
+- The initramfs must be ECC-patched first (`esmt-ecc-bug.md`): a boot
+  loop after this means a wrong patch.
+- From the booted initramfs, redo the permanent install (steps above).
+  Stock slot (rootfs_1) survives until then; the full dump in `backups/`
+  restores everything.
 
 ## What the backup actually contains (validated 2026-11-28)
 
@@ -72,4 +93,5 @@ option 4). Consequences, verified byte-level (see `MANIFEST.sha256`):
 ## Host-side helpers used during the flash
 
 - APK installs without WAN: see `apk-tunnel.md`.
-- distrobox `xmir` (Ubuntu 22.04) has all xmir-patcher deps installed.
+- distrobox `xmir` (the repo image, `docs/tooling.md`) has all
+  xmir-patcher deps installed.

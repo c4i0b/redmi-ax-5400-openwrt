@@ -41,20 +41,23 @@ Upstream fixes (both by the PR #25225 author):
 
 ## Current state (2026-12-01)
 
-Running a self-built image: OpenWrt main `eb9e4148d4e9`, kernel 6.18.64,
-plus the backport of `17baf30a0e64` (quilt-refreshed, applies clean) and a
-one-line `# CONFIG_QCOM_CPR4 is not set` fix in `ipq50xx/config-default`
-(current main's ipq50xx config fragment is incomplete and non-interactive
-builds stop with a kconfig prompt). The v4 userspace workaround is removed
-from the router. Build tree: `~/Projects/openwrt`, local commits `de6d19a`
-(backport) and `8951cd7` (config line), never pushed.
+The device runs a self-built image: OpenWrt main + the backport of
+`17baf30a0e64` (quilt-refreshed, applies clean) + a one-line
+`# CONFIG_QCOM_CPR4 is not set` fix in `ipq50xx/config-default` (current
+main's ipq50xx config fragment is incomplete and non-interactive builds
+stop with a kconfig prompt). The v4 userspace workaround is removed from
+the router. Build tree: `~/Projects/openwrt` = main + exactly two local
+commits (the backport and the config line), never pushed; verify with
+`git log --oneline -3`. Exact running revision: `ubus call system board`
+(renders as `r0-<main-hash>`); the stack's hashes are recorded in the test
+log.
 
 Validated: 5/5 clean boots (sysupgrade, warm reboot, 3x 20 s cold power
 cycles), working register values with SmartSpeed still enabled on both
 ends, CPU-link autoneg at probe time, 0 ECC errors. Evidence:
 `logs/wan-phy-at803x-backport-test-2026-12-01.txt`. Posted as a Tested-by
 on PR #25225:
-https://github.com/openwrt/openwrt/pull/25225#issuecomment-7330691847.
+<https://github.com/openwrt/openwrt/pull/25225#issuecomment-7330691847>.
 
 `scripts/wan/09-wan-fix.hotplug` and `scripts/wan/qca8k-wan-fix.rclocal`
 stay in the repo only as contingency until `17baf30a0e64` reaches OpenWrt
