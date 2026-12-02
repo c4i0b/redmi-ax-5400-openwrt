@@ -28,8 +28,8 @@ just board            # router state snapshot
 ```
 
 The build tree lives at `~/Projects/openwrt` (outside this repo): main
-+ exactly two local commits (the at803x backport + the ipq50xx config
-fix). Verify with `just tree-check`; never `git pull`/`reset` it
+with exactly two local commits (the at803x backport and the ipq50xx
+config fix). Verify with `just tree-check`; never `git pull`/`reset` it
 (AGENTS.md). Firmware upgrades follow `docs/firmware-upgrade.md` only.
 
 ## Hardware (static facts)

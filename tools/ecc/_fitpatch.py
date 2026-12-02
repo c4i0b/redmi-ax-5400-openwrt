@@ -15,7 +15,11 @@ import struct
 import sys
 import zlib
 
-STRENGTH = int(sys.argv[3]) if len(sys.argv) > 3 else 4
+try:
+    STRENGTH = int(sys.argv[3]) if len(sys.argv) > 3 else 4
+except ValueError:
+    print('strength must be an integer')
+    sys.exit(1)
 
 
 def be32(b, o):
