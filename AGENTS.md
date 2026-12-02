@@ -45,7 +45,15 @@ Hardware facts live in the README. TODOs live in the README.
   `release-policy.md`; tooling → `tooling.md`. New .md files need a
   reason that none of these fit. Never create a "current state" prose
   doc: state is read from the router (`ubus call system board`,
-  `uci export`, `apk list`), not transcribed — transcribed state drifts.
+  `uci export`, `apk list`) and from the build tree (next bullet), not
+  transcribed — transcribed state drifts.
+- The OpenWrt build tree is `~/Projects/openwrt` (outside this repo,
+  never pushed): main + exactly two local commits (the at803x backport
+  + the ipq50xx config line). Describe it only by that rule — verify
+  with `git log --oneline -3`, never transcribe hashes. Never
+  `git pull`/`reset` it: a built image or Tested-by is only valid for
+  its exact tree state; bumping main is a deliberate re-apply +
+  re-verify procedure (`docs/firmware-upgrade.md` §2).
 - **Raw evidence does not get a doc**: it goes in `logs/` as text, with
   the distilled conclusions edited into the relevant `docs/` page.
 - **Nothing is "historical record" by default**: once content is
