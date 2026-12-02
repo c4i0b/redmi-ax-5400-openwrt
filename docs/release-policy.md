@@ -1,4 +1,4 @@
-# Release policy: GitHub Releases (firmware binaries + milestone tags)
+# Release policy: GitHub Releases (firmware + ROM assets)
 
 Operational rules for GitHub Releases on `c4i0b/redmi-ax-5400-openwrt`.
 Binaries never enter git (`.gitignore`: `backups/`, `firmware/`, `dist/`);
@@ -13,7 +13,7 @@ the summary. Run gh host-side (credentials rule of the tooling model:
 | `stock-backup-*` | the pre-flash NAND dump — **release deleted 2026-12-02** (rationale below) | (local copies: `backups/`, `dist/`) | never publish; never re-dump |
 | `stock-rom-<version>` (exists: `stock-rom-1.0.63`, 2026-12-02) | whenever the return-to-stock path is load-bearing | the official Xiaomi ROM, vanilla (MD5-verified against the published checksum) | immutable; publishable at any visibility (no device-unique data) |
 | `openwrt-<rev>` (e.g. `openwrt-r38612-8cad97a221`) | after every **successful** upgrade, once §1–§7 of `firmware-upgrade.md` all pass | the exact image that was flashed (+ patches applied or "none") | immutable; a re-flash attempt of the same rev reuses the tag |
-| `<name>-YYYY-MM-DD` (e.g. `wan-fix-2026-12-01`) | at project milestones only (bug fixed/validated, major restructure) | source tag on master, no assets; changelog as notes | immutable |
+| `<name>-YYYY-MM-DD` | OPTIONAL, rare: project milestones (bug fixed/validated, major restructure) — source tag, no assets, changelog as notes. The only one ever created (`wan-fix-2026-12-01`) was deleted 2026-12-02: its changelog lives in git history + upstream links, so the page stays focused on the two recovery families. Re-creatable manually if ever wanted. |
 
 `<rev>` is the short revision from `ubus call system board`
 (`release.revision`, e.g. `r38612-8cad97a221` — strip after the dash only
@@ -151,7 +151,7 @@ the two commits on the new main in `~/Projects/openwrt`, regenerate
 `build/` (base sha, `format-patch`, diffconfig, feed sha) and re-run
 `just check`.
 
-## Creating a milestone release (first one: 2026-12-01)
+## Creating a milestone release (if ever needed; the only one, 2026-12-01, was deleted 2026-12-02)
 
 At a real project milestone — a bug fixed and validated upstream, a major
 repo restructure — tag the master HEAD and write the changelog as the
