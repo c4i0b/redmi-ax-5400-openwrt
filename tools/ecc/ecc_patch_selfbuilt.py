@@ -50,7 +50,8 @@ def analyze(b):
                     typ = v2.rstrip(b'\x00').decode()
             if typ == 'flat_dt':
                 dtb = (vabs, ln)
-    assert dtb, 'flat_dt subimage not found'
+    if not dtb:
+        raise ValueError('flat_dt subimage not found')
     ecc = []
     for _path, name, vabs, ln, _val in walk(b, dtb[0]):
         if name == 'nand-ecc-strength' and ln == 4:
@@ -110,7 +111,8 @@ def main():
         except OSError as e:
             print(f'cannot read patched kernel: {e}')
             return 1
-        assert len(patched_kern) == m.size, 'kernel size changed - cannot in-place patch'
+        if len(patched_kern) != m.size:
+            raise ValueError('kernel size changed - cannot in-place patch')
 
         # 3. splice back into a copy
         buf = bytearray(data)
@@ -133,17 +135,23 @@ def main():
     # full image sanity: nothing changed outside the kernel span
     off, size = m.offset_data, m.size
     img_orig, img_patched = data, bytes(buf)
-    assert img_orig[:off] == img_patched[:off], 'image changed before kernel span'
-    assert img_orig[off + size:] == img_patched[off + size:], 'image changed after kernel span'
+    if img_orig[:off] != img_patched[:off]:
+        raise ValueError('image changed before kernel span')
+    if img_orig[off + size:] != img_patched[off + size:]:
+        raise ValueError('image changed after kernel span')
 
     n = len(ecc_o)
-    assert n >= 1, 'no nand-ecc-strength found in original'
-    assert len(ecc_p) == n, 'ecc node count changed'
+    if n < 1:
+        raise ValueError('no nand-ecc-strength found in original')
+    if len(ecc_p) != n:
+        raise ValueError('ecc node count changed')
     print(f'nand-ecc-strength nodes: {n}')
     for off, val in ecc_o:
-        assert val == 8, f'original node at 0x{off:x} is {val}, expected 8'
+        if val != 8:
+            raise ValueError(f'original node at 0x{off:x} is {val}, expected 8')
     for (off_o, _), (off_p, val_p) in zip(ecc_o, ecc_p, strict=True):
-        assert off_o == off_p and val_p == 4, f'patched node mismatch at 0x{off_p:x}'
+        if off_o != off_p or val_p != 4:
+            raise ValueError(f'patched node mismatch at 0x{off_p:x}')
     print('all nodes: 8 -> 4 at identical offsets')
 
     crc = zlib.crc32(blob_p) & 0xffffffff
@@ -157,7 +165,8 @@ def main():
             ok_crc = (be32(patched, off) == crc)
         elif algo == 'sha1':
             ok_sha = (patched[off:off + 20] == sha1_digest)
-    assert ok_crc and ok_sha, 'fdt-1 hash nodes do not match recomputed DTB hashes'
+    if not (ok_crc and ok_sha):
+        raise ValueError('fdt-1 hash nodes do not match recomputed DTB hashes')
     print('fdt-1 hash nodes match recomputed DTB hashes')
 
     allowed = set()
