@@ -1,169 +1,101 @@
 # WAN port PHY CPU-link bug (qca8k / ipq50xx)
 
 Second known hardware-driver bug this device carries on top of the ESMT ECC
-issue (`esmt-ecc-bug.md`). Diagnosed and worked around 2026-11-29.
+issue (`esmt-ecc-bug.md`). Diagnosed 2026-11-29, **fixed on this device
+2026-12-01** with a local backport. The upstream fix is accepted but not yet
+in OpenWrt main, so firmware upgrades still need care (see the upgrade
+criterion below).
 
 ## Symptom
 
-No internet even though the upstream router is fine: yellow Internet LED
-on (netcheck-led doing its job), `wan` port reports link up at 1Gbps, but
-DHCP gets no answer and static-IP ARP also fails.
+No internet although the upstream router is fine: Internet LED yellow
+(netcheck-led doing its job), `wan` port link up at 1Gbps, but DHCP gets no
+answer and static-IP ARP also fails.
 
-## Diagnosis signature (reproducible at every boot)
+Topology: WAN jack → QCA8337 port1/PHY0 → port5/PHY4 → IPQ5018 GE PHY →
+eth0. LAN jacks → QCA8337 ports 2–4 → port6/SGMII → eth1.
 
-- `qca8k 90000.mdio-1:11 wan: Link is Up - 1Gbps/Full` in dmesg — this is
+## Diagnosis signature (every unpatched boot)
+
+- `qca8k 90000.mdio-1:11 wan: Link is Up - 1Gbps/Full` in dmesg: that is
   only the front PHY (RJ45) link to the upstream router.
-- `/sys/class/net/eth0/carrier` = 0; `ip -s link show eth0` shows
-  TX ok, **RX = 0 packets forever**. Everything sent is dropped at eth0.
-- `ubus call network.interface.wan status`: `up: false`, `pending: true`
-  (udhcpc broadcasting discover, never answered).
+- `/sys/class/net/eth0/carrier` = 0 and eth0 RX = 0 packets forever.
+- QCA8337 PHY4 loses its 1000BASE-T advertisement (reg 0x09 `0x0600` →
+  `0x0400`, BMSR `0x7949`) while the IPQ5018 GE side keeps its own
+  (`0x0200`): autoneg never completes.
 
-## Cause
+## Cause (confirmed)
 
-The RA74 WAN jack reaches the SoC through a dedicated PHY-to-PHY CPU link:
+The at803x driver wrote the IPQ5018 GE PHY analog settings only when the
+MAC attached the PHY, about 39 s after probe. The first autoneg therefore
+ran with reset defaults, 1000BASE-T did not come up, SmartSpeed downshifted
+both PHYs, and only the IPQ5018 side restored its advertisement at attach.
+With the settings applied at probe, the CPU link negotiates 1000BASE-T at
+kernel +2.3 s and nothing ever downshifts.
 
-```
-WAN jack → QCA8337 port1 (PHY0) → port5/PHY4 → IPQ5018 GE PHY → eth0
-LAN jacks → QCA8337 ports 2–4    → port6/SGMII               → eth1
-```
+Upstream fixes (both by the PR #25225 author):
 
-At boot qca8k initializes before eth0 is opened; PHY4 (or the IPQ5018 GE
-PHY) drops its 1000BASE-T advertisement and the internal link never comes
-up. Frames from the WAN jack never reach eth0. Upstream tracking:
+- `20f3599d85b4` (DAC values): in main, shipped since 6.18.56
+- `17baf30a0e64` (analog settings at probe): net-next for v7.4, not yet in
+  OpenWrt main
 
-- openwrt/openwrt#24696 (this exact device, closed without a mainline fix)
-- openwrt/openwrt#26157 (same failure, CR8806/M79, root-cause analysis)
-- openwrt/openwrt#25225 — the pending fix ("qca8k: restore QCA8337
-  PHY-to-PHY CPU links", disables SmartSpeed on PHY CPU links)
+## Current state (2026-12-01)
 
-## Workaround (installed and verified)
+Running a self-built image: OpenWrt main `eb9e4148d4e9`, kernel 6.18.64,
+plus the backport of `17baf30a0e64` (quilt-refreshed, applies clean) and a
+one-line `# CONFIG_QCOM_CPR4 is not set` fix in `ipq50xx/config-default`
+(current main's ipq50xx config fragment is incomplete and non-interactive
+builds stop with a kconfig prompt). The v4 userspace workaround is removed
+from the router. Build tree: `~/Projects/openwrt`, local commits `de6d19a`
+(backport) and `8951cd7` (config line), never pushed.
 
-Rebinding qca8k after the network is up resets the PHYs and the link
-negotiates within seconds:
+Validated: 5/5 clean boots (sysupgrade, warm reboot, 3x 20 s cold power
+cycles), working register values with SmartSpeed still enabled on both
+ends, CPU-link autoneg at probe time, 0 ECC errors. Evidence:
+`logs/wan-phy-at803x-backport-test-2026-12-01.txt`. Posted as a Tested-by
+on PR #25225:
+https://github.com/openwrt/openwrt/pull/25225#issuecomment-7330691847.
 
-```sh
-echo 90000.mdio-1:11 > /sys/bus/mdio_bus/drivers/qca8k/unbind
-sleep 1
-echo 90000.mdio-1:11 > /sys/bus/mdio_bus/drivers/qca8k/bind
-ifup wan
-```
+`scripts/wan/09-wan-fix.hotplug` and `scripts/wan/qca8k-wan-fix.rclocal`
+stay in the repo only as contingency until `17baf30a0e64` reaches OpenWrt
+main. `/root/wan-rebind.sh` remains on the router as a manual rescue helper.
 
-### Current implementation (v4, 2026-11-29 — time-to-internet ~35 s)
+## Firmware upgrade criterion
 
-Two layers, both installed on the router:
+While `17baf30a0e64` is not in official main, every upgrade must carry the
+backport again (rebuild from the tree, or an image that includes it) or the
+bug returns. After any flash, check first without installing anything:
+`cat /sys/class/net/eth0/carrier` (expect 1) and `grep eth0 /proc/net/dev`
+(RX > 0). When the flashed kernel already has the fix (probe-time CPU-link
+in dmesg, or the patch present in the target tree), delete the
+`scripts/wan/` contingency files in the same change.
 
-1. **Primary: `/etc/hotplug.d/iface/09-wan-fix`**
-   (`scripts/wan/09-wan-fix.hotplug`) — fires on the FIRST interface
-   ifup event (~+23 s), waits until netifd has opened wan
-   (`/var/run/udhcpc-wan.pid` exists = eth0 opened), then attempts the
-   **MDIO fix validated for PR #25225** (clear SmartSpeed + restore
-   1000BASE-T adv on PHY4 + restart autoneg on both ends) with a 5 s
-   stability window, and falls back to the qca8k unbind/bind rebind if
-   the link does not come up. Leaves `/tmp/wanfix.hotplug-done` (EXIT
-   trap) and a carrier trace in `/tmp/wanfix-trace.log`.
-2. **Fallback: `/etc/rc.local`** (`scripts/wan/qca8k-wan-fix.rclocal`)
-   — waits up to 45 s for the hotplug done-marker or eth0 carrier; only
-   rebinds itself if the hotplug path never completed.
+## Durable device facts
 
-Measured timeline (uptime values logged by the scripts — wall-clock
-logread timestamps are NOT comparable across boots because the router
-has no RTC and ntpd jumps the clock ~+35 s in):
+- busybox `sleep` rejects fractional args (`sleep 0.2` fails and sleeps 0).
+- Userspace cannot start before ~+23 s (procd coldplug): the hard floor for
+  any boot-time fix from userspace.
+- An `/etc/init.d` script with an rc.d S99 symlink does not execute on this
+  init; hotplug.d and rc.local (via S95done) are the reliable hooks.
+- `sysupgrade -F` (keep settings) preserves the selected /etc files
+  (rc.local, dropbear, uci) but NOT /etc/hotplug.d files and NOT installed
+  packages: those always need reinstalling (`post-flash-restore.md` step 6).
+- MDIO debug access: `mdio-tools`. On a self-built kernel the apk install
+  fails on a missing `kmod-libphy` placeholder (PHYLIB is built-in). The
+  working path: build `mdio-tools` in the OpenWrt tree, copy `/usr/bin/mdio`
+  and `mdio-netlink.ko` to the router, then
+  `insmod /lib/modules/6.18.64/mdio-netlink.ko`. Survives reboots, not
+  sysupgrade.
 
-| Event | v1 (rc.local only) | v3 (hotplug+fallback) | v4 (mdio-first+rebind) |
-|---|---|---|---|
-| netifd opens wan (udhcpc) | +27 s | +26 s | +28 s |
-| fix attempt | +67 s | +26 s (rebind) | +28 s (mdio) |
-| DHCP lease / internet | **~+73 s** | **~+30 s** | **~+33-35 s** (rebind path; ~+32 s if mdio wins) |
+MDIO topology: `90000.mdio-1:11` qca8k switch, `90000.mdio-1:00..04`
+QCA8337 internal PHYs (`:04` = CPU-link side), `88000.mdio-1:07` IPQ5018
+GE PHY.
 
-Boot-order facts established while testing (all measured):
+## History
 
-- Userspace networking cannot start before ~+23 s (procd coldplug) —
-  this is the hard floor; a hotplug.d/net early-rebind attempt at
-  kernel-time is impossible (hotplugd itself starts with userspace).
-- The running udhcpc NEVER recovers alone after the rebind (tested
-  7 s and 3 s recovery windows, both required `ifup wan`): during the
-  unbind, netifd tears the interface down and kills it. `ifup`
-  immediately after bind is correct. (Exception: after the MDIO fix
-  without rebind the running udhcpc DOES recover alone, because the
-  interface is never torn down.)
-- **busybox `sleep` on this build rejects fractional args** (`sleep 0.2`
-  → "invalid number", rc=1, sleeps 0). The v3 loops used `sleep 0.2/0.5`
-  and were busy-spins that capped at their iteration counters (~3 s at
-  boot CPU), which coincidentally matched the netifd +26 s timing. v4
-  uses integer `sleep 1` only. Always verify `sleep 0.2` works before
-  relying on fractional sleeps in router scripts.
-- The **MDIO fix is racy at boot** (~1 success in 4 boots, observed):
-  at +28 s the PHYs are still mid SmartSpeed downshift cycle and the
-  restored advertisement gets dropped again (the SmartSpeed-enable bit
-  in PHY4 reg 0x14 was observed self-clearing and re-latching during
-  failed autoneg cycles). From the settled broken state (≥+81 s) the
-  same writes always work. This is evidence the fix must live in the
-  driver, applied before the initial PHY reset — exactly what PR #25225
-  does (evidence posted:
-  https://github.com/openwrt/openwrt/pull/25225#issuecomment-7256911557).
-- An `/etc/init.d` + rc.d S99 symlink still does NOT execute on this
-  snapshot's init; hotplug.d and rc.local (via S95done) are the
-  reliable hooks.
-
-### Older notes (v1)
-
-`ip link set eth0 down/up` does NOT fix it (only a full qca8k rebind
-does). An init script with S99 symlink does not run (see above).
-
-## Root-cause validation (2026-11-29, live MDIO test — no flash)
-
-The PR #25225 hypothesis was validated on this hardware at register level,
-without flashing anything (owner's no-brick-risk condition). Full log:
-`logs/wan-phy-live-validation-2026-11-29.txt`.
-
-Method: booted with both workaround layers disabled (bug state confirmed:
-carrier 0, RX 0), then read the QCA8337 PHY4 registers (the CPU-link port-5
-side — the exact PHY the PR targets) via `mdio-tools`:
-
-- **Smoking gun:** PHY4 reg 0x09 (1000BASE-T advertisement) drops
-  `0x0600 → 0x0400` — bit 9 (1000FDX) cleared by the time userspace is up;
-  autoneg never completes, BMSR link bit clear. The IPQ5018 GE PHY (other
-  end) keeps its advertisement intact. Matches the patch message ("QCA8337
-  SmartSpeed clears Gigabit advertisement during boot") exactly.
-- **Live fix, no rebind:** clearing SmartSpeed bits (reg 0x14), restoring
-  reg 0x09 and restarting autoneg (reg 0x00 bit 9) brought the link up in
-  ~4 s; the still-running udhcpc got its lease ~20 s later — no `ifup`,
-  no driver unbind, no interface teardown.
-
-The evidence above was posted on PR #25225 on 2026-11-29:
-https://github.com/openwrt/openwrt/pull/25225#issuecomment-7256911557.
-It is NOT a formal `Tested-by`: the patch's dev-flags plumbing was not
-exercised. A Tested-by requires a build with the two PR patches + the
-standard ECC-patched flash flow. Pending actions: when the PR merges,
-remove the workaround (section below); if a build+flash test happens,
-post the real Tested-by.
-
-MDIO topology reference (for future diagnostics):
-
-```
-90000.mdio-1:11    QCA8337 switch (qca8k driver)
-90000.mdio-1:00..04 QCA8337 internal PHYs (0x004dd036); :04 = CPU-link side
-88000.mdio-1:07    IPQ5018 internal GE PHY (0x004dd0c0) — other end of CPU link
-```
-
-`mdio-tools` (1.3.2-r1) is installed on the router for this purpose;
-`/root/wan-rebind.sh` is a permanent rescue helper (manual rebind).
-
-## Workaround removal — check on every firmware upgrade
-
-Before re-installing the workaround after an upgrade (and to decide
-whether to stop carrying it), test whether upstream fixed it:
-
-1. After flashing + first boot, WITHOUT the fix: check
-   `cat /sys/class/net/eth0/carrier` (expect 1) and
-   `grep -E "^ *eth0:" /proc/net/dev` (RX packets > 0).
-2. `logread | grep qca8k-wan-fix` — if the fix script ran, it means the
-   bug is still there.
-3. Check upstream state: openwrt/openwrt#25225 merged into the kernel /
-   the release notes of the flashed revision.
-
-If fixed: delete the block from `/etc/rc.local` on the router and remove
-`scripts/wan/qca8k-wan-fix.rclocal` from this repo. Until then, rc.local
-survives `sysupgrade` only if settings are kept (`sysupgrade -F` without
-`-n`); with `-n` (our standard), it must be re-copied after every flash —
-add it to the restore runbook: `docs/post-flash-restore.md` (step 2).
+- 2026-11-29: register-level confirmation, live MDIO fix, v4 workaround
+  (PR comment 7256911557, log
+  `logs/wan-phy-live-validation-2026-11-29.txt`)
+- 2026-12-01: build + flash validation, Tested-by, workaround removed
+  (PR comment 7330691847, log
+  `logs/wan-phy-at803x-backport-test-2026-12-01.txt`)

@@ -1,0 +1,698 @@
+=== at803x backport test — 2026-12-01T19:47:43-03:00 ===
+[§0] resume check ok (tree 53a1499+4327686, tools present; .config device fixed dash-vs-underscore); PR thread unchanged
+{	"kernel": "6.18.64",	"hostname": "OpenWrt",	"system": "ARMv8 Processor rev 4",	"model": "Xiaomi Redmi AX5400",	"board_name": "xiaomi,redmi-ax5400",	"rootfs_type": "squashfs",	"release": {		"distribution": "OpenWrt",		"version": "SNAPSHOT",		"firmware_url": "https://downloads.openwrt.org/",		"revision": "r38612-8cad97a221",		"target": "qualcommax/ipq50xx",		"manufacturer": "OpenWrt",		"description": "OpenWrt SNAPSHOT r38612-8cad97a221",		"builddate": "1795874659"	}}
+6.18.64
+1bb8b6a4ede25c66
+00-netstate
+09-wan-fix
+11-sqm
+20-firewall
+30-nlbwmon
+1
+ctOS 2.4G
+221
+/usr/bin/mdio
+Tue Dec  1 19:48:30 -03 2026 upgrade: Saving config files...
+-rw-r--r--    1 root     root         12708 Dec  1 19:48 /tmp/backup.tar
+[2026-12-01T19:48:33-03:00] pre-flash config backup done
+[2026-12-01T19:53:22-03:00] main bumped to eb9e4148d4e9 (kernel 6.18.64 unchanged, quilt re-verified clean, backport re-commit de6d19a); build restarted; PC now dual-homed (internet via ISP wifi, RA74 via eth)
+[20:1x] build issues (2): (a) kernel syncconfig prompt QCOM_CPR4 (NEW) — main@eb9e414
+  qualcommax CPR rework added patches 0121/0133 + config lines for ipq60xx/807x
+  but not ipq50xx; fragments are full configs so any visible symbol needs a line.
+  Fix: one-line "# CONFIG_QCOM_CPR4 is not set" (kconfig default, ipq50xx doesn't
+  use CPR4) in ipq50xx/config-default, local commit 8951cd7. (b) build needed the
+  quilt/gawk/ncurses one-offs as documented. target/linux compiles clean now.
+[§1 done] image built: main eb9e4148d4e9 + 0092 backport (de6d19a) + one-line
+  ipq50xx config fix (8951cd7); kernel 6.18.64. sysupgrade sha256:
+  b42ad12da271d6ec5dd05b07c8c4f1ba1bbf8f0cb6abcf69546fb190f04285e8
+[§2 done] ECC patch + structural verification PASSED: 25 bytes changed, 1 node
+  8->4, fdt-1 hashes match recomputation; new crc32 0xc0eb1050 sha1
+  8eef57820bf27220c4e1bddfcf84a4f974a96094 == STABLE REFERENCE VALUES
+  (self-built DTB byte-identical to snapshot's). patched.bin staged in
+  firmware/test-2026-12-01/. upstream #26663 assumed still open (snapshot
+  hash values matching proves the same DTB).
+fd85c57c7f64cd103d6bec66624edaa0d73795e93d5527ea6457927e75fec194  patched.bin
+=== BOOT COLLECT uptime=512s date=Tue Dec  1 20:48:13 -03 2026 ===
+--- carrier/speed/duplex ---
+carrier=1 speed=1000 duplex=full
+--- eth0 counters (rx_bytes rx_pkts tx_bytes tx_pkts) ---
+eth0:190443693 224571 78016318 142884
+--- wan iface ---
+	"up": true,
+	"uptime": 483,
+	"proto": "dhcp",
+--- internet check ---
+ping 8.8.8.8: OK
+--- PHY4 (90000.mdio-1:04) ---
+r0x00=0x3100
+r0x01=0x796d
+r0x04=0x1de1
+r0x05=0xdde1
+r0x09=0x0600
+r0x0a=0x7800
+r0x14=0x082c
+--- GE (88000.mdio-1:07) ---
+r0x00=0x1040
+r0x01=0x796d
+r0x04=0x1de1
+r0x05=0xdde1
+r0x09=0x0200
+r0x0a=0x3800
+r0x14=0x282c
+--- ecc errors ---
+count=0
+--- link timeline (all) ---
+[    2.335795] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control off
+[    4.397744] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control rx/tx
+[    6.563366] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Up - 1Gbps/Full - flow control off
+[    9.679987] qca8k 90000.mdio-1:11 lan1: Link is Up - 1Gbps/Full - flow control rx/tx
+[   11.643345] qca8k 90000.mdio-1:11 lan1: Link is Down
+[   23.055810] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Down
+[   23.114824] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Up - 1Gbps/Full - flow control off
+[   24.160202] qca8k 90000.mdio-1:11: Link is Down
+[   25.279306] qca8k 90000.mdio-1:11 lan1: Link is Up - 1Gbps/Full - flow control rx/tx
+[   25.598177] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   26.249826] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control rx/tx
+[   26.639768] qca8k 90000.mdio-1:11 wan: Link is Up - 1Gbps/Full - flow control off
+--- eth0/PHY attach timeline ---
+[    2.619914] ipq5018-gmac-dwmac 39c00000.ethernet eth0: entered promiscuous mode
+[   23.390845] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Register MEM_TYPE_PAGE_POOL RxQ-0
+[   23.469022] ipq5018-gmac-dwmac 39c00000.ethernet eth0: PHY [88000.mdio-1:07] driver [Qualcomm Atheros IPQ5018 internal PHY] (irq=POLL)
+[   23.477544] ipq5018-gmac-dwmac 39c00000.ethernet eth0: No Safety Features support found
+[   23.487075] ipq5018-gmac-dwmac 39c00000.ethernet eth0: IEEE 1588-2008 Advanced Timestamp supported
+[   23.488362] ipq5018-gmac-dwmac 39c00000.ethernet eth0: registered PTP clock
+[   23.497082] ipq5018-gmac-dwmac 39c00000.ethernet eth0: configuring for phy/sgmii link mode
+[   25.598177] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+=== END COLLECT ===
+
+[BOOT 2 — warm reboot, CLEAN] PASS: carrier 1, 1000/full, wan up +30s, ping OK, regs = working values (SmartSpeed 0x082c/0x282c enabled), ecc 0, CPU-link 1G at kernel+2.4s/4.5s (probe time)
+=== BOOT COLLECT uptime=89s date=Tue Dec  1 20:50:02 -03 2026 ===
+--- carrier/speed/duplex ---
+carrier=1 speed=1000 duplex=full
+--- eth0 counters (rx_bytes rx_pkts tx_bytes tx_pkts) ---
+eth0:7940762 6242 408427 3690
+--- wan iface ---
+	"up": true,
+	"uptime": 59,
+	"proto": "dhcp",
+--- internet check ---
+ping 8.8.8.8: OK
+--- PHY4 (90000.mdio-1:04) ---
+r0x00=0x3100
+r0x01=0x796d
+r0x04=0x1de1
+r0x05=0xdde1
+r0x09=0x0600
+r0x0a=0x7800
+r0x14=0x082c
+--- GE (88000.mdio-1:07) ---
+r0x00=0x1040
+r0x01=0x796d
+r0x04=0x1de1
+r0x05=0xdde1
+r0x09=0x0200
+r0x0a=0x3800
+r0x14=0x282c
+--- ecc errors ---
+count=0
+--- link timeline (all) ---
+[    2.375590] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control off
+[    4.477604] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control rx/tx
+[    6.653183] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Up - 1Gbps/Full - flow control off
+[    9.769643] qca8k 90000.mdio-1:11 lan1: Link is Up - 1Gbps/Full - flow control rx/tx
+[   11.411798] qca8k 90000.mdio-1:11 lan1: Link is Down
+[   22.587280] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Down
+[   22.646724] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Up - 1Gbps/Full - flow control off
+[   23.207524] qca8k 90000.mdio-1:11: Link is Down
+[   24.877797] qca8k 90000.mdio-1:11 lan1: Link is Up - 1Gbps/Full - flow control rx/tx
+[   25.207241] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   25.215117] qca8k 90000.mdio-1:11 wan: Link is Up - 1Gbps/Full - flow control off
+[   25.279860] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control rx/tx
+--- eth0/PHY attach timeline ---
+[    2.669738] ipq5018-gmac-dwmac 39c00000.ethernet eth0: entered promiscuous mode
+[   22.960216] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Register MEM_TYPE_PAGE_POOL RxQ-0
+[   23.038715] ipq5018-gmac-dwmac 39c00000.ethernet eth0: PHY [88000.mdio-1:07] driver [Qualcomm Atheros IPQ5018 internal PHY] (irq=POLL)
+[   23.046888] ipq5018-gmac-dwmac 39c00000.ethernet eth0: No Safety Features support found
+[   23.051295] ipq5018-gmac-dwmac 39c00000.ethernet eth0: IEEE 1588-2008 Advanced Timestamp supported
+[   23.058212] ipq5018-gmac-dwmac 39c00000.ethernet eth0: registered PTP clock
+[   23.066658] ipq5018-gmac-dwmac 39c00000.ethernet eth0: configuring for phy/sgmii link mode
+[   25.207241] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+=== END COLLECT ===
+
+[BOOT 3 — cold power cycle #1, CLEAN] PASS: carrier 1, 1000/full, wan up +31s, ping OK, regs = working values, SmartSpeed enabled, ecc 0. (nota: leitura anterior rotulada boot3 era o boot 2 contínuo, uptime 621s — descartada como boot novo)
+=== BOOT COLLECT uptime=94s date=Tue Dec  1 21:01:27 -03 2026 ===
+--- carrier/speed/duplex ---
+carrier=1 speed=1000 duplex=full
+--- eth0 counters (rx_bytes rx_pkts tx_bytes tx_pkts) ---
+eth0:8186386 7280 1072333 4734
+--- wan iface ---
+	"up": true,
+	"uptime": 63,
+	"proto": "dhcp",
+--- internet check ---
+ping 8.8.8.8: OK
+--- PHY4 (90000.mdio-1:04) ---
+r0x00=0x3100
+r0x01=0x796d
+r0x04=0x1de1
+r0x05=0xdde1
+r0x09=0x0600
+r0x0a=0x7800
+r0x14=0x082c
+--- GE (88000.mdio-1:07) ---
+r0x00=0x1040
+r0x01=0x796d
+r0x04=0x1de1
+r0x05=0xdde1
+r0x09=0x0200
+r0x0a=0x3800
+r0x14=0x282c
+--- ecc errors ---
+count=0
+--- link timeline (all) ---
+[    2.369305] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control off
+[    4.477457] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control rx/tx
+[    6.623113] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Up - 1Gbps/Full - flow control off
+[    9.759532] qca8k 90000.mdio-1:11 lan1: Link is Up - 1Gbps/Full - flow control rx/tx
+[   11.369398] qca8k 90000.mdio-1:11 lan1: Link is Down
+[   22.543489] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Down
+[   22.604302] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Up - 1Gbps/Full - flow control off
+[   23.204177] qca8k 90000.mdio-1:11: Link is Down
+[   25.047514] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   25.279792] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control rx/tx
+[   25.839679] qca8k 90000.mdio-1:11 lan1: Link is Up - 1Gbps/Full - flow control rx/tx
+[   26.079567] qca8k 90000.mdio-1:11 wan: Link is Up - 1Gbps/Full - flow control off
+--- eth0/PHY attach timeline ---
+[    2.659625] ipq5018-gmac-dwmac 39c00000.ethernet eth0: entered promiscuous mode
+[   22.873770] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Register MEM_TYPE_PAGE_POOL RxQ-0
+[   22.939047] ipq5018-gmac-dwmac 39c00000.ethernet eth0: PHY [88000.mdio-1:07] driver [Qualcomm Atheros IPQ5018 internal PHY] (irq=POLL)
+[   22.940821] ipq5018-gmac-dwmac 39c00000.ethernet eth0: No Safety Features support found
+[   22.954411] ipq5018-gmac-dwmac 39c00000.ethernet eth0: IEEE 1588-2008 Advanced Timestamp supported
+[   22.958467] ipq5018-gmac-dwmac 39c00000.ethernet eth0: registered PTP clock
+[   22.967047] ipq5018-gmac-dwmac 39c00000.ethernet eth0: configuring for phy/sgmii link mode
+[   25.047514] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+=== END COLLECT ===
+
+[BOOT 4 — cold power cycle #2, CLEAN] PASS: carrier 1, 1000/full, wan up +30s, ping OK, regs = working values, SmartSpeed enabled, ecc 0
+=== BOOT COLLECT uptime=94s date=Tue Dec  1 21:04:46 -03 2026 ===
+--- carrier/speed/duplex ---
+carrier=1 speed=1000 duplex=full
+--- eth0 counters (rx_bytes rx_pkts tx_bytes tx_pkts) ---
+eth0:9723492 7204 368610 3935
+--- wan iface ---
+	"up": true,
+	"uptime": 64,
+	"proto": "dhcp",
+--- internet check ---
+ping 8.8.8.8: OK
+--- PHY4 (90000.mdio-1:04) ---
+r0x00=0x3100
+r0x01=0x796d
+r0x04=0x1de1
+r0x05=0xdde1
+r0x09=0x0600
+r0x0a=0x7800
+r0x14=0x082c
+--- GE (88000.mdio-1:07) ---
+r0x00=0x1040
+r0x01=0x796d
+r0x04=0x1de1
+r0x05=0xdde1
+r0x09=0x0200
+r0x0a=0x3800
+r0x14=0x282c
+--- ecc errors ---
+count=0
+--- link timeline (all) ---
+[    2.349026] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control off
+[    4.397265] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control rx/tx
+[    6.582804] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Up - 1Gbps/Full - flow control off
+[    9.679179] qca8k 90000.mdio-1:11 lan1: Link is Up - 1Gbps/Full - flow control rx/tx
+[   11.335799] qca8k 90000.mdio-1:11 lan1: Link is Down
+[   22.330825] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Down
+[   22.392957] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Up - 1Gbps/Full - flow control off
+[   23.120920] qca8k 90000.mdio-1:11: Link is Down
+[   24.665696] qca8k 90000.mdio-1:11 lan1: Link is Up - 1Gbps/Full - flow control rx/tx
+[   24.877864] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   24.961268] qca8k 90000.mdio-1:11 wan: Link is Up - 1Gbps/Full - flow control off
+[   25.200494] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control rx/tx
+--- eth0/PHY attach timeline ---
+[    2.639331] ipq5018-gmac-dwmac 39c00000.ethernet eth0: entered promiscuous mode
+[   22.714848] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Register MEM_TYPE_PAGE_POOL RxQ-0
+[   22.781870] ipq5018-gmac-dwmac 39c00000.ethernet eth0: PHY [88000.mdio-1:07] driver [Qualcomm Atheros IPQ5018 internal PHY] (irq=POLL)
+[   22.786600] ipq5018-gmac-dwmac 39c00000.ethernet eth0: No Safety Features support found
+[   22.806552] ipq5018-gmac-dwmac 39c00000.ethernet eth0: IEEE 1588-2008 Advanced Timestamp supported
+[   22.807035] ipq5018-gmac-dwmac 39c00000.ethernet eth0: registered PTP clock
+[   22.814443] ipq5018-gmac-dwmac 39c00000.ethernet eth0: configuring for phy/sgmii link mode
+[   24.877864] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+=== END COLLECT ===
+
+[BOOT 5 — cold power cycle #3, CLEAN] PASS: carrier 1, 1000/full, wan up +30s, ping OK, regs = working values, SmartSpeed enabled, ecc 0 === MATRIX COMPLETE: 5/5 (1 sysupgrade + 1 warm + 3 cold)
+=== BOOT COLLECT uptime=88s date=Tue Dec  1 21:08:44 -03 2026 ===
+--- carrier/speed/duplex ---
+carrier=1 speed=1000 duplex=full
+--- eth0 counters (rx_bytes rx_pkts tx_bytes tx_pkts) ---
+eth0:6795842 5291 335877 3021
+--- wan iface ---
+	"up": true,
+	"uptime": 57,
+	"proto": "dhcp",
+--- internet check ---
+ping 8.8.8.8: OK
+--- PHY4 (90000.mdio-1:04) ---
+r0x00=0x3100
+r0x01=0x796d
+r0x04=0x1de1
+r0x05=0xdde1
+r0x09=0x0600
+r0x0a=0x7800
+r0x14=0x082c
+--- GE (88000.mdio-1:07) ---
+r0x00=0x1040
+r0x01=0x796d
+r0x04=0x1de1
+r0x05=0xdde1
+r0x09=0x0200
+r0x0a=0x3800
+r0x14=0x282c
+--- ecc errors ---
+count=0
+--- link timeline (all) ---
+[    2.335974] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control off
+[    4.397954] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control rx/tx
+[    6.603559] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Up - 1Gbps/Full - flow control off
+[    9.759969] qca8k 90000.mdio-1:11 lan1: Link is Up - 1Gbps/Full - flow control rx/tx
+[   11.338374] qca8k 90000.mdio-1:11 lan1: Link is Down
+[   22.524732] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Down
+[   22.583327] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Up - 1Gbps/Full - flow control off
+[   23.120062] qca8k 90000.mdio-1:11: Link is Down
+[   24.721919] qca8k 90000.mdio-1:11 lan1: Link is Up - 1Gbps/Full - flow control rx/tx
+[   25.038296] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   25.215312] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control rx/tx
+[   26.080034] qca8k 90000.mdio-1:11 wan: Link is Up - 1Gbps/Full - flow control off
+--- eth0/PHY attach timeline ---
+[    2.630064] ipq5018-gmac-dwmac 39c00000.ethernet eth0: entered promiscuous mode
+[   22.855291] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Register MEM_TYPE_PAGE_POOL RxQ-0
+[   22.929502] ipq5018-gmac-dwmac 39c00000.ethernet eth0: PHY [88000.mdio-1:07] driver [Qualcomm Atheros IPQ5018 internal PHY] (irq=POLL)
+[   22.937560] ipq5018-gmac-dwmac 39c00000.ethernet eth0: No Safety Features support found
+[   22.942839] ipq5018-gmac-dwmac 39c00000.ethernet eth0: IEEE 1588-2008 Advanced Timestamp supported
+[   22.948995] ipq5018-gmac-dwmac 39c00000.ethernet eth0: registered PTP clock
+[   22.957513] ipq5018-gmac-dwmac 39c00000.ethernet eth0: configuring for phy/sgmii link mode
+[   25.038296] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+=== END COLLECT ===
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x51af8014]
+[    0.000000] Linux version 6.18.64 (caio@fedora) (aarch64-openwrt-linux-musl-gcc (OpenWrt GCC 15.3.0 toolchain-e27d4eccb3) 15.3.0, GNU ld (GNU Binutils) 2.46.1) #0 SMP Tue Dec  1 23:15:28 2026
+[    0.000000] Machine model: Xiaomi Redmi AX5400
+[    0.000000] OF: reserved mem: 0x000000004a400000..0x000000004a7fffff (4096 KiB) nomap non-reusable tz_apps@4a400000
+[    0.000000] OF: reserved mem: 0x000000004a800000..0x000000004a9fffff (2048 KiB) nomap non-reusable bootloader@4a800000
+[    0.000000] OF: reserved mem: 0x000000004aa00000..0x000000004aafffff (1024 KiB) nomap non-reusable sbl@4aa00000
+[    0.000000] OF: reserved mem: 0x000000004ab00000..0x000000004abfffff (1024 KiB) nomap non-reusable smem@4ab00000
+[    0.000000] OF: reserved mem: 0x000000004ac00000..0x000000004adfffff (2048 KiB) nomap non-reusable tz@4ac00000
+[    0.000000] OF: reserved mem: 0x000000004b000000..0x000000004cafffff (27648 KiB) nomap non-reusable wcss@4b000000
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000040000000-0x000000005fffffff]
+[    0.000000]   DMA32    empty
+[    0.000000]   Normal   empty
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000040000000-0x000000004a3fffff]
+[    0.000000]   node   0: [mem 0x000000004a400000-0x000000004adfffff]
+[    0.000000]   node   0: [mem 0x000000004ae00000-0x000000004affffff]
+[    0.000000]   node   0: [mem 0x000000004b000000-0x000000004cafffff]
+[    0.000000]   node   0: [mem 0x000000004cb00000-0x000000005fffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000040000000-0x000000005fffffff]
+[    0.000000] psci: probing for conduit method from DT.
+[    0.000000] psci: PSCIv1.0 detected in firmware.
+[    0.000000] psci: Using standard PSCI v0.2 function IDs
+[    0.000000] psci: MIGRATE_INFO_TYPE not supported.
+[    0.000000] psci: SMC Calling Convention v1.0
+[    0.000000] psci: OSI mode supported.
+[    0.000000] psci: [Firmware Bug]: failed to set PC mode: -1
+[    0.000000] percpu: Embedded 20 pages/cpu s44504 r8192 d29224 u81920
+[    0.000000] pcpu-alloc: s44504 r8192 d29224 u81920 alloc=20*4096
+[    0.000000] pcpu-alloc: [0] 0 [0] 1 
+[    0.000000] Detected VIPT I-cache on CPU0
+[    0.000000] CPU features: detected: Spectre-v4
+[    0.000000] alternatives: applying boot alternatives
+[    0.000000] Kernel command line: ubi.mtd=rootfs root=mtd:ubi_rootfs rootfstype=squashfs rootwait uart_en=1 ubi.mtd=rootfs root=/dev/ubiblock0_0 coherent_pool=2M
+[    0.000000] Unknown kernel command line parameters "uart_en=1", will be passed to user space.
+[    0.000000] printk: log buffer data + meta data: 131072 + 458752 = 589824 bytes
+[    0.000000] Dentry cache hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.000000] software IO TLB: SWIOTLB bounce buffer size adjusted to 0MB
+[    0.000000] software IO TLB: area num 2.
+[    0.000000] software IO TLB: mapped [mem 0x000000005f540000-0x000000005f5c0000] (0MB)
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 131072
+[    0.000000] mem auto-init: stack:off, heap alloc:off, heap free:off
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+[    0.000000] rcu: Hierarchical RCU implementation.
+[    0.000000] rcu: 	RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=2.
+[    0.000000] 	Tracing variant of Tasks RCU enabled.
+[    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+[    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+[    0.000000] RCU Tasks Trace: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] Root IRQ handler: gic_handle_irq
+[    0.000000] GICv2m: range[mem 0x0b00a000-0x0b00aff7], SPI[448:479]
+[    0.000000] GICv2m: range[mem 0x0b00b000-0x0b00bff7], SPI[480:511]
+[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+[    0.000000] arch_timer: cp15 timer running at 24.00MHz (virt).
+[    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
+[    0.000000] sched_clock: 56 bits at 24MHz, resolution 41ns, wraps every 4398046511097ns
+[    0.000159] Calibrating delay loop (skipped), value calculated using timer frequency.. 48.00 BogoMIPS (lpj=240000)
+[    0.000181] pid_max: default: 32768 minimum: 301
+[    0.004395] Mount-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.004419] Mountpoint-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.015861] rcu: Hierarchical SRCU implementation.
+[    0.015877] rcu: 	Max phase no-delay instances is 1000.
+[    0.016449] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.017060] smp: Bringing up secondary CPUs ...
+[    0.018211] Detected VIPT I-cache on CPU1
+[    0.018381] CPU1: Booted secondary processor 0x0000000001 [0x51af8014]
+[    0.018586] smp: Brought up 1 node, 2 CPUs
+[    0.018604] SMP: Total of 2 processors activated.
+[    0.018608] CPU: All CPU(s) started at EL1
+[    0.018614] CPU features: detected: 32-bit EL0 Support
+[    0.018620] CPU features: detected: CRC32 instructions
+[    0.018688] alternatives: applying system-wide alternatives
+[    0.018944] CPU features: emulated: Privileged Access Never (PAN) using TTBR0_EL1 switching
+[    0.019239] Memory: 458952K/524288K available (9344K kernel code, 920K rwdata, 3044K rodata, 960K init, 286K bss, 63488K reserved, 0K cma-reserved)
+[    0.026843] posixtimers hash table entries: 1024 (order: 2, 16384 bytes, linear)
+[    0.026925] futex hash table entries: 512 (32768 bytes on 1 NUMA nodes, total 32 KiB, linear).
+[    0.027050] 29072 pages in range for non-PLT usage
+[    0.027058] 520592 pages in range for PLT usage
+[    0.029397] pinctrl core: initialized pinctrl subsystem
+[    0.034787] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.035900] DMA: preallocated 2048 KiB GFP_KERNEL pool for atomic allocations
+[    0.036220] DMA: preallocated 2048 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    0.036518] DMA: preallocated 2048 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.037151] thermal_sys: Registered thermal governor 'step_wise'
+[    0.037320] cpuidle: using governor menu
+[    0.037692] ASID allocator initialised with 65536 entries
+[    0.042869] /soc@0/phy@86000: Fixed dependency cycle(s) with /soc@0/clock-controller@1800000
+[    0.042960] /soc@0/ethernet-pcs@98000: Fixed dependency cycle(s) with /soc@0/clock-controller@9b000
+[    0.042978] /soc@0/ethernet-pcs@98000: Fixed dependency cycle(s) with /soc@0/clock-controller@1800000
+[    0.042997] /soc@0/clock-controller@9b000: Fixed dependency cycle(s) with /soc@0/clock-controller@1800000
+[    0.043088] /soc@0/clock-controller@1800000: Fixed dependency cycle(s) with /soc@0/ethernet-pcs@98000
+[    0.043105] /soc@0/clock-controller@1800000: Fixed dependency cycle(s) with /soc@0/phy@86000
+[    0.043195] /soc@0/interrupt-controller@b000000: Fixed dependency cycle(s) with /soc@0/interrupt-controller@b000000
+[    0.043581] /soc@0/phy@86000: Fixed dependency cycle(s) with /soc@0/clock-controller@1800000
+[    0.044308] /soc@0/ethernet-pcs@98000: Fixed dependency cycle(s) with /soc@0/clock-controller@9b000
+[    0.044333] /soc@0/ethernet-pcs@98000: Fixed dependency cycle(s) with /soc@0/clock-controller@1800000
+[    0.044517] /soc@0/ethernet-pcs@98000: Fixed dependency cycle(s) with /soc@0/clock-controller@9b000
+[    0.044624] /soc@0/clock-controller@9b000: Fixed dependency cycle(s) with /soc@0/clock-controller@1800000
+[    0.048811] /soc@0/clock-controller@9b000: Fixed dependency cycle(s) with /soc@0/clock-controller@1800000
+[    0.048914] /soc@0/ethernet-pcs@98000: Fixed dependency cycle(s) with /soc@0/clock-controller@1800000
+[    0.049171] /soc@0/phy@86000: Fixed dependency cycle(s) with /soc@0/clock-controller@1800000
+[    0.049282] /soc@0/clock-controller@1800000: Fixed dependency cycle(s) with /soc@0/ethernet-pcs@98000
+[    0.049368] /soc@0/clock-controller@1800000: Fixed dependency cycle(s) with /soc@0/phy@86000
+[    0.082995] SCSI subsystem initialized
+[    0.083356] usbcore: registered new interface driver usbfs
+[    0.083442] usbcore: registered new interface driver hub
+[    0.083503] usbcore: registered new device driver usb
+[    0.083557] pps_core: LinuxPPS API ver. 1 registered
+[    0.083564] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    0.083586] PTP clock support registered
+[    0.084043] qcom_scm: convention: smc arm 64
+[    0.087152] clocksource: Switched to clocksource arch_sys_counter
+[    0.091797] NET: Registered PF_INET protocol family
+[    0.092075] IP idents hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.094486] tcp_listen_portaddr_hash hash table entries: 256 (order: 0, 4096 bytes, linear)
+[    0.094522] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.094567] TCP established hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.094624] TCP bind hash table entries: 4096 (order: 5, 131072 bytes, linear)
+[    0.094804] TCP: Hash tables configured (established 4096 bind 4096)
+[    0.095331] MPTCP token hash table entries: 512 (order: 2, 12288 bytes, linear)
+[    0.095565] UDP hash table entries: 256 (order: 2, 16384 bytes, linear)
+[    0.095612] UDP-Lite hash table entries: 256 (order: 2, 16384 bytes, linear)
+[    0.096241] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.096313] PCI: CLS 0 bytes, default 64
+[    0.099573] workingset: timestamp_bits=46 max_order=17 bucket_order=0
+[    0.100227] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.100243] jffs2: version 2.2 (NAND) (SUMMARY) (LZMA) (RTIME) (CMODE_PRIORITY) (c) 2001-2006 Red Hat, Inc.
+[    0.113375] qcom-pcie a0000000.pcie: host bridge /soc@0/pcie@a0000000 ranges:
+[    0.113485] qcom-pcie a0000000.pcie:       IO 0x00a0200000..0x00a02fffff -> 0x0000000000
+[    0.113521] qcom-pcie a0000000.pcie:      MEM 0x00a0300000..0x00b02fffff -> 0x00a0300000
+[    0.224669] Serial: 8250/16550 driver, 2 ports, IRQ sharing disabled
+[    0.226573] msm_serial 78af000.serial: msm_serial: detected port #0
+[    0.226752] msm_serial 78af000.serial: uartclk = 1843199
+[    0.229509] 78af000.serial: ttyMSM0 at MMIO 0x78af000 (irq = 19, base_baud = 115199) is a MSM
+[    0.229692] msm_serial: console setup on port #0
+[    0.229779] printk: legacy console [ttyMSM0] enabled
+[    0.338712] qcom-pcie a0000000.pcie: iATU: unroll T, 8 ob, 8 ib, align 4K, limit 1024G
+[    0.340962] msm_serial: driver initialized
+[    0.447185] qcom-pcie a0000000.pcie: PCIe Gen.2 x2 link up
+[    1.180465] qcom-pcie a0000000.pcie: PCI host bridge to bus 0000:00
+[    1.185484] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    1.191688] pci_bus 0000:00: root bus resource [io  0x0000-0xfffff]
+[    1.197206] pci_bus 0000:00: root bus resource [mem 0xa0300000-0xb02fffff]
+[    1.203450] pci 0000:00:00.0: [17cb:1004] type 01 class 0x060400 PCIe Root Port
+[    1.210337] pci 0000:00:00.0: BAR 0 [mem 0x00000000-0x00000fff]
+[    1.217518] pci 0000:00:00.0: PCI bridge to [bus 01-ff]
+[    1.223406] pci 0000:00:00.0:   bridge window [io  0x0000-0x0fff]
+[    1.228626] pci 0000:00:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    1.234867] pci 0000:00:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    1.241711] pci 0000:00:00.0: PME# supported from D0 D3hot D3cold
+[    1.252700] pci 0000:01:00.0: [17cb:1104] type 00 class 0x028000 PCIe Endpoint
+[    1.255672] pci 0000:01:00.0: BAR 0 [mem 0x00000000-0x001fffff 64bit]
+[    1.263098] pci 0000:01:00.0: PME# supported from D0 D3hot D3cold
+[    1.269293] pci 0000:01:00.0: 8.000 Gb/s available PCIe bandwidth, limited by 5.0 GT/s PCIe x2 link at 0000:00:00.0 (capable of 15.752 Gb/s with 8.0 GT/s PCIe x2 link)
+[    1.275661] pci 0000:00:00.0: bridge window [mem 0xa0400000-0xa05fffff]: assigned
+[    1.289938] pci 0000:00:00.0: BAR 0 [mem 0xa0300000-0xa0300fff]: assigned
+[    1.297586] pci 0000:01:00.0: BAR 0 [mem 0xa0400000-0xa05fffff 64bit]: assigned
+[    1.304359] pci 0000:00:00.0: PCI bridge to [bus 01-ff]
+[    1.311457] pci 0000:00:00.0:   bridge window [mem 0xa0400000-0xa05fffff]
+[    1.316639] pci_bus 0000:00: resource 4 [io  0x0000-0xfffff]
+[    1.323588] pci_bus 0000:00: resource 5 [mem 0xa0300000-0xb02fffff]
+[    1.329319] pci_bus 0000:01: resource 1 [mem 0xa0400000-0xa05fffff]
+[    1.339028] pcieport 0000:00:00.0: PME: Signaling with IRQ 21
+[    1.343316] pcieport 0000:00:00.0: AER: enabled with IRQ 21
+[    1.351332] loop: module loaded
+[    1.359644] spi-nand spi0.0: ESMT SPI NAND was found.
+[    1.359693] spi-nand spi0.0: 128 MiB, block size: 128 KiB, page size: 2048, OOB size: 64
+[    1.366801] 20 fixed-partitions partitions found on MTD device spi0.0
+[    1.371921] Creating 20 MTD partitions on "spi0.0":
+[    1.378309] 0x000000000000-0x000000080000 : "0:sbl1"
+[    1.385605] 0x000000080000-0x000000100000 : "0:mibib"
+[    1.390304] 0x000000100000-0x000000140000 : "0:bootconfig"
+[    1.394758] 0x000000140000-0x000000180000 : "0:bootconfig1"
+[    1.400169] 0x000000180000-0x000000280000 : "0:qsee"
+[    1.406970] 0x000000280000-0x000000380000 : "0:qsee_1"
+[    1.412247] 0x000000380000-0x0000003c0000 : "0:devcfg"
+[    1.415696] 0x0000003c0000-0x000000400000 : "0:devcfg_1"
+[    1.420986] 0x000000400000-0x000000440000 : "0:cdt"
+[    1.426484] 0x000000440000-0x000000480000 : "0:cdt_1"
+[    1.431053] 0x000000480000-0x000000500000 : "0:appsblenv"
+[    1.436551] 0x000000500000-0x000000640000 : "0:appsbl"
+[    1.443288] 0x000000640000-0x000000780000 : "0:appsbl_1"
+[    1.448541] 0x000000780000-0x000000880000 : "0:art"
+[    1.453749] 0x000000880000-0x000000900000 : "0:training"
+[    1.457061] 0x000000900000-0x000000980000 : "bdata"
+[    1.462885] 0x000000980000-0x000000a00000 : "crash"
+[    1.467371] 0x000000a00000-0x000000a80000 : "crash_syslog"
+[    1.472292] 0x000000a80000-0x000002e80000 : "ubi_kernel"
+[    1.540513] 0x000002e80000-0x000008000000 : "rootfs"
+[    1.685791] mtd: setting mtd19 (rootfs) as root device
+[    1.686696] mtdsplit: no squashfs found in "rootfs"
+[    1.857788] ipq5018-gmac-dwmac 39c00000.ethernet: IRQ eth_wake_irq not found
+[    1.857843] ipq5018-gmac-dwmac 39c00000.ethernet: IRQ sfty not found
+[    1.864302] ipq5018-gmac-dwmac 39d00000.ethernet: IRQ eth_wake_irq not found
+[    1.870319] ipq5018-gmac-dwmac 39d00000.ethernet: IRQ sfty not found
+[    1.877600] i2c_dev: i2c /dev entries driver
+[    1.888497] sdhci: Secure Digital Host Controller Interface driver
+[    1.888554] sdhci: Copyright(c) Pierre Ossman
+[    1.893877] sdhci-pltfm: SDHCI platform and OF driver helper
+[    1.898822] qcom_rng e3000.rng: TRNG support not detected
+[    1.905427] clocksource: arch_mmio_counter: mask: 0xffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
+[    1.909423] arch-timer-mmio b120000.timer: mmio timer running at 24.00MHz (virt)
+[    1.923454] remoteproc remoteproc0: releasing q6wcss
+[    1.932473] NET: Registered PF_INET6 protocol family
+[    1.934952] Segment Routing with IPv6
+[    1.937698] In-situ OAM (IOAM) with IPv6
+[    1.941195] NET: Registered PF_PACKET protocol family
+[    1.945492] 8021q: 802.1Q VLAN Support v1.8
+[    2.001552] ipq5018-gmac-dwmac 39c00000.ethernet: IRQ eth_wake_irq not found
+[    2.001607] ipq5018-gmac-dwmac 39c00000.ethernet: IRQ sfty not found
+[    2.009298] ipq5018-gmac-dwmac 39c00000.ethernet: User ID: 0x11, Synopsys ID: 0x37
+[    2.014028] ipq5018-gmac-dwmac 39c00000.ethernet: 	DWMAC1000
+[    2.021567] ipq5018-gmac-dwmac 39c00000.ethernet: DMA HW capability register supported
+[    2.027273] ipq5018-gmac-dwmac 39c00000.ethernet: RX Checksum Offload Engine supported
+[    2.034938] ipq5018-gmac-dwmac 39c00000.ethernet: COE Type 2
+[    2.042867] ipq5018-gmac-dwmac 39c00000.ethernet: TX Checksum insertion supported
+[    2.048680] ipq5018-gmac-dwmac 39c00000.ethernet: Wake-Up On Lan supported
+[    2.056041] ipq5018-gmac-dwmac 39c00000.ethernet: Enhanced/Alternate descriptors
+[    2.062832] ipq5018-gmac-dwmac 39c00000.ethernet: Enabled extended descriptors
+[    2.070378] ipq5018-gmac-dwmac 39c00000.ethernet: Ring mode enabled
+[    2.077421] ipq5018-gmac-dwmac 39c00000.ethernet: Enable RX Mitigation via HW Watchdog Timer
+[    2.086907] ipq5018-gmac-dwmac 39d00000.ethernet: IRQ eth_wake_irq not found
+[    2.092345] ipq5018-gmac-dwmac 39d00000.ethernet: IRQ sfty not found
+[    2.101660] ipq5018-gmac-dwmac 39d00000.ethernet: User ID: 0x11, Synopsys ID: 0x37
+[    2.105610] ipq5018-gmac-dwmac 39d00000.ethernet: 	DWMAC1000
+[    2.113351] ipq5018-gmac-dwmac 39d00000.ethernet: DMA HW capability register supported
+[    2.118880] ipq5018-gmac-dwmac 39d00000.ethernet: RX Checksum Offload Engine supported
+[    2.126518] ipq5018-gmac-dwmac 39d00000.ethernet: COE Type 2
+[    2.134482] ipq5018-gmac-dwmac 39d00000.ethernet: TX Checksum insertion supported
+[    2.140301] ipq5018-gmac-dwmac 39d00000.ethernet: Wake-Up On Lan supported
+[    2.147695] ipq5018-gmac-dwmac 39d00000.ethernet: Enhanced/Alternate descriptors
+[    2.154381] ipq5018-gmac-dwmac 39d00000.ethernet: Enabled extended descriptors
+[    2.161996] ipq5018-gmac-dwmac 39d00000.ethernet: Ring mode enabled
+[    2.169022] ipq5018-gmac-dwmac 39d00000.ethernet: Enable RX Mitigation via HW Watchdog Timer
+[    2.184682] cpufreq: cpufreq_policy_online: CPU0: Running at unlisted initial frequency: 799999 kHz, changing to: 1008000 kHz
+[    2.188285] remoteproc remoteproc0: q6wcss is available
+[    2.317290] qca8k 90000.mdio-1:11: PHY [90000.mdio-1:04] driver [Qualcomm Atheros 8337 internal PHY] (irq=POLL)
+[    2.320277] qca8k 90000.mdio-1:11: configuring for phy/gmii link mode
+[    2.331688] qca8k 90000.mdio-1:11: configuring for fixed/sgmii link mode
+[    2.335974] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control off
+[    2.408180] qca8k 90000.mdio-1:11 wan (uninitialized): PHY [90000.mdio-1:00] driver [Qualcomm Atheros 8337 internal PHY] (irq=POLL)
+[    2.478201] qca8k 90000.mdio-1:11 lan1 (uninitialized): PHY [90000.mdio-1:01] driver [Qualcomm Atheros 8337 internal PHY] (irq=POLL)
+[    2.548200] qca8k 90000.mdio-1:11 lan2 (uninitialized): PHY [90000.mdio-1:02] driver [Qualcomm Atheros 8337 internal PHY] (irq=POLL)
+[    2.628201] qca8k 90000.mdio-1:11 lan3 (uninitialized): PHY [90000.mdio-1:03] driver [Qualcomm Atheros 8337 internal PHY] (irq=POLL)
+[    2.630064] ipq5018-gmac-dwmac 39c00000.ethernet eth0: entered promiscuous mode
+[    2.639537] ipq5018-gmac-dwmac 39d00000.ethernet eth1: entered promiscuous mode
+[    2.646314] DSA: tree 0 setup
+[    2.654172] ubi0: attaching mtd19
+[    3.383546] ubi0: scanning is finished
+[    3.438259] ubi0: attached mtd19 (name "rootfs", size 81 MiB)
+[    3.438321] ubi0: PEB size: 131072 bytes (128 KiB), LEB size: 126976 bytes
+[    3.443009] ubi0: min./max. I/O unit sizes: 2048/2048, sub-page size 2048
+[    3.449844] ubi0: VID header offset: 2048 (aligned 2048), data offset: 4096
+[    3.456637] ubi0: good PEBs: 652, bad PEBs: 0, corrupted PEBs: 0
+[    3.463431] ubi0: user volume: 3, internal volumes: 1, max. volumes count: 128
+[    3.469678] ubi0: max/mean erase counter: 3/1, WL threshold: 4096, image sequence number: 3663827532
+[    3.476693] ubi0: available PEBs: 0, total reserved PEBs: 652, PEBs reserved for bad PEB handling: 20
+[    3.486025] ubi0: background thread "ubi_bgt0d" started, PID 669
+[    3.496807] block ubiblock0_0: created from ubi0:0(rootfs)
+[    3.501261] ubi: mtd19 is already attached to ubi0
+[    3.506462] UBI error: cannot attach mtd19
+[    3.511519] clk: Disabling unused clocks
+[    3.516152] check access for rdinit=/init failed: -2, ignoring
+[    3.528836] VFS: Mounted root (squashfs filesystem) readonly on device 254:0.
+[    3.529444] Freeing unused kernel memory: 960K
+[    3.535052] Run /sbin/init as init process
+[    3.539389]   with arguments:
+[    3.539399]     /sbin/init
+[    3.539406]   with environment:
+[    3.539410]     HOME=/
+[    3.539415]     TERM=linux
+[    3.539419]     uart_en=1
+[    4.058843] init: Console is alive
+[    4.059223] init: - watchdog -
+[    4.257218] random: crng init done
+[    4.397954] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control rx/tx
+[    4.920857] kmodloader: loading kernel modules from /etc/modules-boot.d/*
+[    4.977018] gpio_button_hotplug: loading out-of-tree module taints kernel.
+[    5.001109] kmodloader: done loading kernel modules from /etc/modules-boot.d/*
+[    5.011501] init: - preinit -
+[    6.236103] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Register MEM_TYPE_PAGE_POOL RxQ-0
+[    6.247431] ipq5018-gmac-dwmac 39d00000.ethernet eth1: No Safety Features support found
+[    6.251334] ipq5018-gmac-dwmac 39d00000.ethernet eth1: IEEE 1588-2008 Advanced Timestamp supported
+[    6.254593] ipq5018-gmac-dwmac 39d00000.ethernet eth1: registered PTP clock
+[    6.263356] ipq5018-gmac-dwmac 39d00000.ethernet eth1: configuring for fixed/sgmii link mode
+[    6.603559] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Up - 1Gbps/Full - flow control off
+[    6.604610] qca8k 90000.mdio-1:11 lan1: configuring for phy/gmii link mode
+[    9.759969] qca8k 90000.mdio-1:11 lan1: Link is Up - 1Gbps/Full - flow control rx/tx
+[   10.861144] UBIFS (ubi0:1): Mounting in unauthenticated mode
+[   10.861416] UBIFS (ubi0:1): background thread "ubifs_bgt0_1" started, PID 845
+[   10.936093] UBIFS (ubi0:1): recovery needed
+[   11.115485] UBIFS (ubi0:1): recovery completed
+[   11.115655] UBIFS (ubi0:1): UBIFS: mounted UBI device 0, volume 1, name "rootfs_data"
+[   11.118889] UBIFS (ubi0:1): LEB size: 126976 bytes (124 KiB), min./max. I/O unit sizes: 2048 bytes/2048 bytes
+[   11.126754] UBIFS (ubi0:1): FS size: 69455872 bytes (66 MiB, 547 LEBs), max 557 LEBs, journal size 3428352 bytes (3 MiB, 27 LEBs)
+[   11.136673] UBIFS (ubi0:1): reserved for root: 3280571 bytes (3203 KiB)
+[   11.148288] UBIFS (ubi0:1): media format: w5/r0 (latest is w5/r0), UUID 5D1D4E09-A2BD-489A-B9EC-0BA4506EB402, small LPT model
+[   11.165941] mount_root: switching to ubifs overlay
+[   11.176517] overlayfs: null uuid detected in lower fs '/', falling back to xino=off,index=off,nfs_export=off.
+[   11.191397] urandom-seed: Seeding with /etc/urandom.seed
+[   11.338374] qca8k 90000.mdio-1:11 lan1: Link is Down
+[   11.351900] procd: - early -
+[   11.352125] procd: - watchdog -
+[   11.973765] procd: - watchdog -
+[   11.977574] procd: - ubus -
+[   12.046499] procd: - init -
+[   12.957787] urngd: v1.0.2 started.
+[   13.143076] kmodloader: loading kernel modules from /etc/modules.d/*
+[   13.424205] Loading modules backported from Linux version v7.2-0-g8d3ae59288f1
+[   13.424251] Backport generated by backports.git v5.15.58-1-198-g2580fa90cb79
+[   13.449960] NET: Registered PF_QIPCRTR protocol family
+[   13.644642] PPP generic driver version 2.4.2
+[   13.647562] NET: Registered PF_PPPOX protocol family
+[   13.667326] ath11k c000000.wifi: ipq5018 hw1.0
+[   13.667391] ath11k c000000.wifi: FW memory mode: 1
+[   13.774601] remoteproc remoteproc0: powering up q6wcss
+[   13.802447] remoteproc remoteproc0: Booting fw image ath11k/IPQ5018/hw1.0/q6_fw.mdt, size 1052
+[   14.934671] remoteproc remoteproc0: remote processor q6wcss is now up
+[   14.942894] ath11k c000000.wifi: chip_id 0x0 chip_family 0x4 board_id 0xff soc_id 0xffffffff
+[   14.942957] ath11k c000000.wifi: fw_version 0x26070514 fw_build_timestamp 2025-02-14 03:07 fw_build_id WLAN.HK.2.6.0.1-01300-QCAHKSWPL_SILICONZ-1
+[   14.951936] ath11k_pci 0000:01:00.0: BAR 0 [mem 0xa0400000-0xa05fffff 64bit]: assigned
+[   14.963504] ath11k_pci 0000:01:00.0: enabling device (0000 -> 0002)
+[   14.972531] ath11k_pci 0000:01:00.0: MSI vectors: 16
+[   14.977472] ath11k_pci 0000:01:00.0: qcn9074 hw1.0
+[   14.982541] ath11k_pci 0000:01:00.0: FW memory mode: 2
+[   15.022431] pcieport 0000:00:00.0: AER: Multiple Correctable error message received from 0000:00:00.0
+[   15.022492] pcieport 0000:00:00.0: PCIe Bus Error: severity=Correctable, type=Physical Layer, (Receiver ID)
+[   15.030706] pcieport 0000:00:00.0:   device [17cb:1004] error status/mask=00000001/0000e000
+[   15.040236] pcieport 0000:00:00.0:    [ 0] RxErr                  (First)
+[   15.242501] mhi mhi0: Requested to power ON
+[   15.242633] mhi mhi0: Power on setup success
+[   16.461110] mhi mhi0: Wait for device to enter SBL or Mission mode
+[   16.550986] kmodloader: done loading kernel modules from /etc/modules.d/*
+[   16.566407] ath11k_pci 0000:01:00.0: chip_id 0x0 chip_family 0x0 board_id 0xff soc_id 0xffffffff
+[   16.566480] ath11k_pci 0000:01:00.0: fw_version 0x290b8862 fw_build_timestamp 2024-09-23 10:51 fw_build_id 
+[   17.210548] ath11k_pci 0000:01:00.0: htt event 48 not handled
+[   22.524732] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Down
+[   22.550122] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Register MEM_TYPE_PAGE_POOL RxQ-0
+[   22.551310] ipq5018-gmac-dwmac 39d00000.ethernet eth1: No Safety Features support found
+[   22.557530] ipq5018-gmac-dwmac 39d00000.ethernet eth1: IEEE 1588-2008 Advanced Timestamp supported
+[   22.565514] ipq5018-gmac-dwmac 39d00000.ethernet eth1: registered PTP clock
+[   22.574197] ipq5018-gmac-dwmac 39d00000.ethernet eth1: configuring for fixed/sgmii link mode
+[   22.583327] ipq5018-gmac-dwmac 39d00000.ethernet eth1: Link is Up - 1Gbps/Full - flow control off
+[   22.592747] qca8k 90000.mdio-1:11 lan1: configuring for phy/gmii link mode
+[   22.661981] br-lan: port 1(lan1) entered blocking state
+[   22.662051] br-lan: port 1(lan1) entered disabled state
+[   22.666127] qca8k 90000.mdio-1:11 lan1: entered allmulticast mode
+[   22.671390] ipq5018-gmac-dwmac 39d00000.ethernet eth1: entered allmulticast mode
+[   22.681306] qca8k 90000.mdio-1:11 lan1: entered promiscuous mode
+[   22.737976] qca8k 90000.mdio-1:11 lan2: configuring for phy/gmii link mode
+[   22.740269] br-lan: port 2(lan2) entered blocking state
+[   22.743792] br-lan: port 2(lan2) entered disabled state
+[   22.749142] qca8k 90000.mdio-1:11 lan2: entered allmulticast mode
+[   22.760694] qca8k 90000.mdio-1:11 lan2: entered promiscuous mode
+[   22.800038] qca8k 90000.mdio-1:11 lan3: configuring for phy/gmii link mode
+[   22.802373] br-lan: port 3(lan3) entered blocking state
+[   22.805828] br-lan: port 3(lan3) entered disabled state
+[   22.811173] qca8k 90000.mdio-1:11 lan3: entered allmulticast mode
+[   22.824405] qca8k 90000.mdio-1:11 lan3: entered promiscuous mode
+[   22.855291] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Register MEM_TYPE_PAGE_POOL RxQ-0
+[   22.929502] ipq5018-gmac-dwmac 39c00000.ethernet eth0: PHY [88000.mdio-1:07] driver [Qualcomm Atheros IPQ5018 internal PHY] (irq=POLL)
+[   22.937560] ipq5018-gmac-dwmac 39c00000.ethernet eth0: No Safety Features support found
+[   22.942839] ipq5018-gmac-dwmac 39c00000.ethernet eth0: IEEE 1588-2008 Advanced Timestamp supported
+[   22.948995] ipq5018-gmac-dwmac 39c00000.ethernet eth0: registered PTP clock
+[   22.957513] ipq5018-gmac-dwmac 39c00000.ethernet eth0: configuring for phy/sgmii link mode
+[   22.970178] qca8k 90000.mdio-1:11 wan: configuring for phy/gmii link mode
+[   23.120062] qca8k 90000.mdio-1:11: Link is Down
+[   24.721919] qca8k 90000.mdio-1:11 lan1: Link is Up - 1Gbps/Full - flow control rx/tx
+[   24.722032] br-lan: port 1(lan1) entered blocking state
+[   24.728843] br-lan: port 1(lan1) entered forwarding state
+[   24.868971] br-lan: port 4(phy0-ap0) entered blocking state
+[   24.869036] br-lan: port 4(phy0-ap0) entered disabled state
+[   24.873436] ath11k c000000.wifi phy0-ap0: entered allmulticast mode
+[   24.879709] ath11k c000000.wifi phy0-ap0: entered promiscuous mode
+[   25.038296] ipq5018-gmac-dwmac 39c00000.ethernet eth0: Link is Up - 1Gbps/Full - flow control rx/tx
+[   25.215312] qca8k 90000.mdio-1:11: Link is Up - 1Gbps/Full - flow control rx/tx
+[   25.736569] br-lan: port 5(phy1-ap0) entered blocking state
+[   25.736639] br-lan: port 5(phy1-ap0) entered disabled state
+[   25.741234] ath11k_pci 0000:01:00.0 phy1-ap0: entered allmulticast mode
+[   25.747043] ath11k_pci 0000:01:00.0 phy1-ap0: entered promiscuous mode
+[   26.080034] qca8k 90000.mdio-1:11 wan: Link is Up - 1Gbps/Full - flow control off
+[   26.832139] br-lan: port 5(phy1-ap0) entered blocking state
+[   26.832216] br-lan: port 5(phy1-ap0) entered forwarding state
+[   34.610637] br-lan: port 4(phy0-ap0) entered blocking state
+[   34.610716] br-lan: port 4(phy0-ap0) entered forwarding state
+
+[posted] Tested-by comment posted by owner authorization (gh as c4i0b):
+  https://github.com/openwrt/openwrt/pull/25225#issuecomment-7330691847
+[soak] router is the daily driver on the test image: 1.09 GB / 970k RX pkts
+  in the first 23 min after boot 5, WAN up continuous, ecc 0.
+[open] services restore (netcheck-led, watchcat, sqm, adblock, collectd)
+  pending per post-flash-restore.md (packages wiped by sysupgrade).
