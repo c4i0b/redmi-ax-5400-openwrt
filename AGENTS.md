@@ -91,7 +91,9 @@ Summary:
 - Visibility: any release is publishable as long as no asset carries
   device-identifying or credential data (criterion re-checked at every
   release; 2026-12-02 audit: all three current releases are clean —
-  `stock-rom-1.0.63`, `openwrt-r0-eb9e414`, `wan-fix-2026-12-01`). The
+  `stock-rom-1.0.63`, `openwrt-r0-eb9e414`; `wan-fix-2026-12-01` was
+  deleted the same day — milestone changelogs stay derivable from git
+  history). The
   stock dump is NEVER published at any visibility: it stays local
   (`backups/` + `dist/`).
 - Rationale: workarounds (ECC patch, WAN PHY fix) are re-evaluated at
