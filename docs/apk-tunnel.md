@@ -12,21 +12,24 @@ cannot open TCP connections to a server on the PC (EPERM on connect).
 
 sudo on the host requires the user's password (unknown to the agent), so
 `iptables`/`sysctl` forwarding cannot be set up from the host session.
-The distrobox container's sudo is NOT real root over the host network
-stack (net.ipv4.ip_forward and iptables fail with permission denied).
+The tooling container runs rootless (user 0:0 maps to the unprivileged
+host user), so it has NO real host privileges
+(net.ipv4.ip_forward and iptables fail with permission denied).
 
 ## The workaround: SSH reverse tunnel + tiny reverse proxy
 
 Outbound PC → router SSH works fine. So make the router reach the internet
 through the *existing* SSH connection:
 
-1. Run a reverse proxy on the PC (stdlib only, works on Python 3.15):
-   ```bash
-   python3 scripts/apkproxy.py 8000   # GET /snapshots/... → downloads.openwrt.org
+1. Run a reverse proxy on the PC (container-oriented: `just apk-proxy`, or
+   plain host python — stdlib only, so the host interpreter is fine here):
+   ```sh
+   just apk-proxy            # or: python3 tools/apkproxy.py 8000
    ```
-   (copy of `843901020/RedMi-AX5400-openwrt-esmt/tools/_apkproxy.py`)
- 2. Open a reverse tunnel from the PC (plain `ssh` — key auth, see AGENTS.md "SSH auth order"; ask the owner for the password only if key auth fails, and use `sshpass -p` transiently, never in a file):
-   ```bash
+   (copy of `843901020/RedMi-AX5400-openwrt-esmt/tools/_apkproxy.py`, listens
+   on 127.0.0.1 only — the router reaches it through the tunnel)
+2. Open a reverse tunnel from the PC (plain `ssh` — key auth, see AGENTS.md "SSH auth order"; ask the owner for the password only if key auth fails, and use `sshpass -p` transiently, never in a file):
+   ```sh
    ssh -N -R 8001:127.0.0.1:8000 root@192.168.0.1
    ```
    The router now has `127.0.0.1:8001` → back through the tunnel → proxy.
@@ -44,8 +47,8 @@ through the *existing* SSH connection:
 ## WiFi config note
 
 UCI values containing spaces (e.g. SSID `ctOS 2.4G`) are painful through
-nested `distrobox enter -- bash -lc 'ssh ...'` quoting. Write a script to
-`/tmp`, `scp` it, and execute — see `scripts/wifi/`. Plain `ssh`/`scp`
+nested just→bash→ssh quoting. Write a script to
+`/tmp`, `scp` it, and execute — see `tools/wifi/`. Plain `ssh`/`scp`
 now work via key auth; if you ever need password auth, `sshpass` must
 wrap **scp too** (without it scp silently falls back to askpass and
 fails).

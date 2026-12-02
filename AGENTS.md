@@ -87,18 +87,20 @@ Summary:
 
 ## Environment gotchas (host PC)
 
-- All work runs in the distrobox container `xmir`, built from this repo's
-  `Containerfile` (image `redmi-ax5400/tooling:latest`, base
-  `debian:stable-slim`, toolchain baked in). Rebuild/recreate/validate
-  commands: `docs/tooling.md`. Host Python is too new — do not use it.
-- No passwordless sudo on the host, and container sudo is not real root
-  over the host network stack. Anything needing host root: hand it to
-  the owner to run.
+- All toolchain work runs in the ephemeral tooling container via `just`
+  (the justfile dispatcher routes through `podman compose run --rm
+  tooling`, built from this repo's `Containerfile`; docs/tooling.md).
+  The host provides only just + podman + ssh. NEVER use host python for
+  repo tooling — it is too new.
+- No passwordless sudo on the host, and the tooling container runs
+  rootless (`user: 0:0` maps to the unprivileged host user): neither can
+  gain real host privileges. Anything needing host root: hand it to the
+  owner to run.
 - The host firewall blocks router→PC connections. Package installs on the
   router without WAN go through an SSH reverse tunnel — see
   `docs/apk-tunnel.md` for the pattern and the stale-proxy gotcha.
 - For non-trivial remote commands, write a script file, `scp` it
-  to the router, then execute it. Nested distrobox→bash→ssh quoting
+  to the router, then execute it. Nested just→bash→ssh quoting
   corrupts anything with spaces/special chars.
 - **SSH auth order (mandatory)**: try passwordless key auth FIRST —
   `ssh -o BatchMode=yes root@192.168.0.1` (the host PC's

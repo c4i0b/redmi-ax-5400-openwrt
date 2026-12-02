@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Patch nand-ecc-strength inside the kernel volume of an OpenWrt UBI image.
 
 The AX5400 DTB hardcodes nand-ecc-strength = <8> (needs 128-byte OOB); units
@@ -10,6 +9,9 @@ and only the 64-byte VID header is CRC-protected.  Patching bytes inside the
 data area therefore needs no UBI metadata fixup - only the FIT hash nodes.
 
 usage: python _ubipatch.py <in.ubi> <out.ubi> [strength]
+
+SHA-1 is not a security choice here: it is the algorithm of the FIT hash-2
+node that the bootloader itself verifies (hence usedforsecurity=False).
 """
 import hashlib
 import struct
@@ -27,7 +29,7 @@ def be32(b, o):
 def walk(b, off):
     f = struct.unpack('>10I', b[off:off + 40])
     if f[0] != 0xd00dfeed:
-        raise ValueError('not an FDT at 0x%x' % off)
+        raise ValueError(f'not an FDT at 0x{off:x}')
     p = off + f[2]
     end = p + f[9]
     path = []
@@ -57,8 +59,13 @@ def walk(b, off):
 
 def main():
     src, dst = sys.argv[1], sys.argv[2]
-    d = bytearray(open(src, 'rb').read())
-    print('输入: %s (%d 字节, %d PEB)' % (src, len(d), len(d) // PEB))
+    try:
+        with open(src, 'rb') as f:
+            d = bytearray(f.read())
+    except OSError as e:
+        print(f'cannot read {src}: {e}')
+        return 1
+    print(f'输入: {src} ({len(d)} 字节, {len(d) // PEB} PEB)')
 
     # 1) 收集内核卷 (vol_id == 0) 的 LEB，按 lnum 排序
     lebs = []
@@ -79,39 +86,40 @@ def main():
     if not lebs:
         print('!! 没找到 vol_id=0 的卷')
         return 1
-    leb_size = PEB - (lebs[0][1] - (lebs[0][1] // PEB) * PEB)
-    print('  内核卷: %d 个 LEB, LEB 大小 %d' % (len(lebs), leb_size))
+    first_off = lebs[0][1]
+    leb_size = PEB - (first_off % PEB)
+    print(f'  内核卷: {len(lebs)} 个 LEB, LEB 大小 {leb_size}')
 
     # 2) 拼出卷数据
     vol = bytearray()
-    for lnum, off in lebs:
+    for _lnum, off in lebs:
         vol += d[off:off + leb_size]
     if vol[:4] != b'\xd0\x0d\xfe\xed':
-        print('!! 卷起始不是 FDT (得到 %r)' % vol[:4])
+        print(f'!! 卷起始不是 FDT (得到 {bytes(vol[:4])!r})')
         return 1
-    print('  卷数据 %d 字节, FIT magic OK' % len(vol))
+    print(f'  卷数据 {len(vol)} 字节, FIT magic OK')
 
     # 3) 找 flat_dt 子镜像
     dtb_off = dtb_len = None
     types = {}
-    for path, name, vabs, ln, val in walk(vol, 0):
+    for path, name, _vabs, _ln, val in walk(vol, 0):
         if name == 'type':
             types[path] = val.rstrip(b'\x00').decode()
-    for path, name, vabs, ln, val in walk(vol, 0):
+    for path, name, vabs, ln, _val in walk(vol, 0):
         if name == 'data' and types.get(path) == 'flat_dt':
             dtb_off, dtb_len = vabs, ln
-            print('  flat_dt: %s  off=0x%x len=%d' % (path, vabs, ln))
-    if dtb_off is None:
+            print(f'  flat_dt: {path}  off=0x{vabs:x} len={ln}')
+    if dtb_off is None or dtb_len is None:
         print('!! 没找到 flat_dt')
         return 1
 
     # 4) 改 nand-ecc-strength
     n = 0
-    for path, name, vabs, ln, val in walk(vol, dtb_off):
+    for path, name, vabs, ln, _val in walk(vol, dtb_off):
         if name == 'nand-ecc-strength' and ln == 4:
             old = be32(vol, vabs)
             struct.pack_into('>I', vol, vabs, STRENGTH)
-            print('  补丁 %s: %d -> %d' % (path, old, STRENGTH))
+            print(f'  补丁 {path}: {old} -> {STRENGTH}')
             n += 1
     if not n:
         print('!! 没找到 nand-ecc-strength')
@@ -120,31 +128,40 @@ def main():
     # 5) 重算 fdt-1 的哈希
     blob = bytes(vol[dtb_off:dtb_off + dtb_len])
     crc = zlib.crc32(blob) & 0xffffffff
-    sha = hashlib.sha1(blob).digest()
+    sha = hashlib.new('sha1', blob, usedforsecurity=False).digest()
     fixed = 0
-    for path, name, vabs, ln, val in walk(vol, 0):
+    for path, name, vabs, ln, _val in walk(vol, 0):
         if name != 'value' or '/fdt-1/hash-' not in path:
             continue
         algo = None
-        for p2, n2, a2, l2, v2 in walk(vol, 0):
+        for p2, n2, _a2, _l2, v2 in walk(vol, 0):
             if p2 == path and n2 == 'algo':
                 algo = v2.rstrip(b'\x00').decode()
         if algo == 'crc32' and ln == 4:
             struct.pack_into('>I', vol, vabs, crc)
-            print('  更新 %s (crc32) = 0x%08x' % (path, crc))
+            print(f'  更新 {path} (crc32) = 0x{crc:08x}')
             fixed += 1
         elif algo == 'sha1' and ln == 20:
             vol[vabs:vabs + 20] = sha
-            print('  更新 %s (sha1) = %s' % (path, sha.hex()))
+            print(f'  更新 {path} (sha1) = {sha.hex()}')
             fixed += 1
 
     # 6) 写回各个 LEB
-    for idx, (lnum, off) in enumerate(lebs):
+    for idx, (_lnum, off) in enumerate(lebs):
         d[off:off + leb_size] = vol[idx * leb_size:(idx + 1) * leb_size]
-    open(dst, 'wb').write(d)
-    print('输出: %s (%d 字节)  哈希更新 %d 处' % (dst, len(d), fixed))
+    try:
+        with open(dst, 'wb') as f:
+            f.write(d)
+    except OSError as e:
+        print(f'cannot write {dst}: {e}')
+        return 1
+    print(f'输出: {dst} ({len(d)} 字节)  哈希更新 {fixed} 处')
     return 0
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, struct.error) as e:
+        print(f'FAILED: {type(e).__name__}: {e}')
+        sys.exit(1)

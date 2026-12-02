@@ -38,10 +38,8 @@ another device; current main also needs the committed one-line ipq50xx
 config fix (kernel syncconfig prompts otherwise).
 
 ```sh
-distrobox enter xmir -- bash -lc 'cd ~/Projects/openwrt && git log --oneline -3'
-# expect: config fix on top of the backport on top of main
-distrobox enter xmir -- bash -lc 'cd ~/Projects/openwrt && rm -f /tmp/build.log && nohup make -j"$(nproc)" > /tmp/build.log 2>&1 & disown; echo started'
-# poll /tmp/build.log; on failure rerun make -j1 V=s to see the real error
+just tree-check          # expect: config fix on top of the backport on top of main
+just build               # foreground; on failure rerun with -j1 V=s to see the real error
 ```
 
 Output: `bin/targets/qualcommax/ipq50xx/openwrt-qualcommax-ipq50xx-
@@ -51,12 +49,13 @@ image (quilt, gawk, libncurses-dev) since the 2026-12-01 image rebuild.
 
 ## 3. ECC patch + structural verification (MANDATORY)
 
-One tool, run in the box from the repo root:
+One tool, run in the box from the repo root (shortcut: `just ecc-patch
+firmware/<date>/original.bin`):
 
 ```sh
 mkdir -p firmware/<date> && cd firmware/<date>
 cp <built image> original.bin
-python3 scripts/ecc/ecc_patch_selfbuilt.py original.bin patched.bin
+python3 tools/ecc/ecc_patch_selfbuilt.py original.bin patched.bin
 ```
 
 It extracts the kernel from the sysupgrade tar, patches every
@@ -76,9 +75,7 @@ recomputed hash byte can coincide unchanged, so slightly fewer is fine).
 ## 4. Flash (keep settings)
 
 ```sh
-scp -O patched.bin root@192.168.0.1:/tmp/fw.bin
-ssh root@192.168.0.1 'sha256sum /tmp/fw.bin'   # compare with the PC side
-ssh root@192.168.0.1 'sysupgrade -F /tmp/fw.bin'
+just flash firmware/<date>/patched.bin
 ```
 
 Keep-settings (no `-n`) is the standard since 2026-12-01: user config

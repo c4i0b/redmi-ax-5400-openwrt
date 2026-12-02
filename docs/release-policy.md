@@ -3,8 +3,8 @@
 Operational rules for GitHub Releases on `c4i0b/redmi-ax-5400-openwrt`.
 Binaries never enter git (`.gitignore`: `backups/`, `firmware/`, `dist/`);
 releases are the archive. This doc is the runbook — AGENTS.md keeps only
-the summary. Run everything from the repo root in the `xmir` distrobox
-(gh auth lives on the host; `gh` works from inside the box).
+the summary. Run gh host-side (credentials rule of the tooling model:
+  pushes and gh stay host-side); recipes run via `just`.
 
 ## Release taxonomy
 
@@ -34,8 +34,8 @@ drop them safely.
 
 | Workaround | Check if fixed | If fixed | If not fixed |
 | --- | --- | --- | --- |
-| ESMT ECC patch (image) | openwrt/openwrt#26663 closed AND DTS derives ECC from OOB size (verify the DTB in the image, `firmware-upgrade.md` §1) | flash the official image unpatched; release notes say "no patch applied, #26663 fixed" | patch with `scripts/ecc/_fitpatch.py` (25 bytes, DTB hashes), release the **patched** image |
-| WAN PHY (was: rc.local rebind) | `17baf30a0e64` in the flashed kernel: `eth0` carrier 1 + RX > 0 at first boot with NO fix installed (`wan-phy-bug.md` upgrade criterion) | drop the local backport commit + the `scripts/wan/` contingency files + doc sections in the same change; notes say "WAN fix in main" | the image MUST be built with the backport (`firmware-upgrade.md` §2); the v4 scripts are last-resort contingency only |
+| ESMT ECC patch (image) | openwrt/openwrt#26663 closed AND DTS derives ECC from OOB size (verify the DTB in the image, `firmware-upgrade.md` §1) | flash the official image unpatched; release notes say "no patch applied, #26663 fixed" | patch with `tools/ecc/_fitpatch.py` (25 bytes, DTB hashes), release the **patched** image |
+| WAN PHY (was: rc.local rebind) | `17baf30a0e64` in the flashed kernel: `eth0` carrier 1 + RX > 0 at first boot with NO fix installed (`wan-phy-bug.md` upgrade criterion) | drop the local backport commit + the `tools/wan/` contingency files + doc sections in the same change; notes say "WAN fix in main" | the image MUST be built with the backport (`firmware-upgrade.md` §2); the v4 scripts are last-resort contingency only |
 
 ## Creating an `openwrt-<rev>` release
 

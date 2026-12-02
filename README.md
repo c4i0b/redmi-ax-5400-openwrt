@@ -44,8 +44,8 @@ what ran historically is recorded in the private releases
 
 - `AGENTS.md`: instructions for AI agents working on this repo
 - `docs/`: procedures, ESMT ECC bug analysis, WAN PHY bug
-- `scripts/ecc/`: image patchers (`_fitpatch.py` and `_ubipatch.py`)
-- `scripts/`: other scripts used on the router (LED, WiFi, apk proxy)
+- `tools/ecc/`: image patchers (`_fitpatch.py` and `_ubipatch.py`)
+- `tools/`: other scripts used on the router (LED, WiFi, apk proxy)
 - `logs/`: device info captured from stock firmware (curated text) and
   test evidence
 - `MANIFEST.sha256`: hashes of the NAND dump and patched images

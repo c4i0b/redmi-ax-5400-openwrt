@@ -1,0 +1,23 @@
+name: redmi-ax-5400-openwrt
+
+services:
+  tooling:
+    image: localhost/redmi-ax5400/tooling:dev
+    build: .
+    user: "0:0"
+    # Host network on purpose: the workflow must reach the router on the
+    # LAN (192.168.0.1) and bind loopback ports the host also sees (the
+    # apk reverse tunnel). Rootless podman "host" mode shares the host
+    # stack without gaining privilege; pasta/slirp NAT does not. This is
+    # why the repo used distrobox before the 2026-12-01 compose migration
+    # (docs/tooling.md).
+    network_mode: host
+    environment:
+      # Session caches die with each run; durable state lives in the two
+      # bind mounts below. HOME at the host path keeps the tools'
+      # self-locating paths (expanduser) working unchanged.
+      - HOME=/home/caio
+    working_dir: /home/caio/Projects/redmi-ax-5400-openwrt
+    volumes:
+      - /home/caio/Projects/redmi-ax-5400-openwrt:/home/caio/Projects/redmi-ax-5400-openwrt:z
+      - /home/caio/Projects/openwrt:/home/caio/Projects/openwrt:z

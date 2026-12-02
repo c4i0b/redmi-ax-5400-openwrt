@@ -94,7 +94,7 @@ grep -E "^ *eth0:" /proc/net/dev     # RX packets > 0
 
 If carrier 0 / RX 0, the flashed image does not carry the backport: see
 `wan-phy-bug.md` "Firmware upgrade criterion" before anything else. The
-v4 workaround scripts in `scripts/wan/` are contingency only.
+v4 workaround scripts in `tools/wan/` are contingency only.
 
 ## 3. Flow offloading (performance; nothing breaks if forgotten, speed just drops)
 
@@ -114,8 +114,8 @@ SQM means turning offloading off (see README TODOs).
 ## 4. netcheck-led (custom service, not in any feed)
 
 ```sh
-scp -O scripts/netcheck-led.sh   root@192.168.0.1:/usr/bin/netcheck-led
-scp -O scripts/netcheck-led.init root@192.168.0.1:/etc/init.d/netcheck-led
+scp -O tools/netcheck-led.sh   root@192.168.0.1:/usr/bin/netcheck-led
+scp -O tools/netcheck-led.init root@192.168.0.1:/etc/init.d/netcheck-led
 ssh root@192.168.0.1 'chmod +x /usr/bin/netcheck-led /etc/init.d/netcheck-led \
   && /etc/init.d/netcheck-led enable && /etc/init.d/netcheck-led start'
 ```
