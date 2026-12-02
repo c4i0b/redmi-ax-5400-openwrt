@@ -12,3 +12,4 @@ logs/full_info.txt
 
 # prepared publish bundle (uploaded via Release, not git)
 dist/
+scripts/ecc/__pycache__/
