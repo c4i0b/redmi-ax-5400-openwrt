@@ -10,7 +10,8 @@ the summary. Run gh host-side (credentials rule of the tooling model:
 
 | Tag | When | Contents | Mutable? |
 | --- | --- | --- | --- |
-| `stock-backup-YYYY-MM-DD` | ONCE, pre-flash NAND dump (exists: 2026-11-28) | full dump tar.zst + patched factory/sysupgrade images | **immutable — never recreate/overwrite** |
+| `stock-backup-*` | the pre-flash NAND dump — **release deleted 2026-12-02** (rationale below) | (local copies: `backups/`, `dist/`) | never publish; never re-dump |
+| `stock-rom-<version>` (exists: `stock-rom-1.0.63`, 2026-12-02) | whenever the return-to-stock path is load-bearing | the official Xiaomi ROM, vanilla (MD5-verified against the published checksum) | immutable; publishable at any visibility (no device-unique data) |
 | `openwrt-<rev>` (e.g. `openwrt-r38612-8cad97a221`) | after every **successful** upgrade, once §1–§7 of `firmware-upgrade.md` all pass | the exact image that was flashed (+ patches applied or "none") | immutable; a re-flash attempt of the same rev reuses the tag |
 | `<name>-YYYY-MM-DD` (e.g. `wan-fix-2026-12-01`) | at project milestones only (bug fixed/validated, major restructure) | source tag on master, no assets; changelog as notes | immutable |
 
@@ -20,11 +21,21 @@ if OpenWrt changes format, keep it unambiguous).
 
 ## Privacy (hard rule)
 
-The repo and ALL releases stay **private forever**. The stock dump
-contains `bdata` (serial number, `miot_key`) and `0ART`. OpenWrt images
-are not sensitive, but they live in the same private repo. If the repo is
-ever made public: delete every release first (git history carries no
-binaries, so the git side is already clean).
+The repo and ALL releases stay **private** unless every asset is clean:
+no release asset may carry device-identifying or credential data. That
+criterion (not a blanket rule) drove the 2026-12-02 deletion of
+`stock-backup-2026-11-28`: its dump tar contained `bdata` (serial
+number, `miot_key`) and `0ART`, which exist nowhere else — the
+firmware-image releases are clean and stayed. The dump itself is
+NEVER published in any repo that is or becomes public; local copies
+live in `backups/` and `dist/` (sha256 in `MANIFEST.sha256`).
+
+The dump was declared redundant for the owner's recovery requirement
+("return to stock when wanted"): that needs only the web ROM + the
+device's own untouched bdata/0ART — see `flash-procedure.md`
+"Returning to stock". The deep-catastrophe fallback (bdata/0ART
+corrupted AND this PC dead) was consciously waived; byte-identical
+local copies were verified before deleting the release.
 
 ## Per-upgrade decision matrix (fill this BEFORE creating the release)
 
@@ -37,25 +48,48 @@ drop them safely.
 | ESMT ECC patch (image) | openwrt/openwrt#26663 closed AND DTS derives ECC from OOB size (verify the DTB in the image, `firmware-upgrade.md` §1) | flash the official image unpatched; release notes say "no patch applied, #26663 fixed" | patch with `tools/ecc/_fitpatch.py` (25 bytes, DTB hashes), release the **patched** image |
 | WAN PHY (was: rc.local rebind) | `17baf30a0e64` in the flashed kernel: `eth0` carrier 1 + RX > 0 at first boot with NO fix installed (`wan-phy-bug.md` upgrade criterion) | drop the local backport commit + the `tools/wan/` contingency files + doc sections in the same change; notes say "WAN fix in main" | the image MUST be built with the backport (`firmware-upgrade.md` §2); the v4 scripts are last-resort contingency only |
 
-## Creating an `openwrt-<rev>` release
+## Creating an `openwrt-<rev>` release (automated)
 
-After §1–§6b pass (flash succeeded, boot verified, restore runbook
+After §5–§6b pass (flash succeeded, boot verified, restore runbook
 `post-flash-restore.md` completed, workarounds re-checked and re-applied
 or dropped):
 
 ```sh
-REV=$(ssh root@192.168.0.1 \
-  "ubus call system board | jsonfilter -e '@.release.revision'")
-sha256sum <the exact image file that was flashed>   # goes into the notes
-
-gh release create "openwrt-$REV" \
-  --repo c4i0b/redmi-ax-5400-openwrt \
-  --title "OpenWrt $REV (ECC-patched)" \
-  --notes "<see template below>" \
-  <image file>
+just release firmware/<date>/patched.bin
+# first run / after an upstream status change: pass the decision-matrix
+# outcome explicitly, e.g.
+just release firmware/<date>/patched.bin \
+  --ecc-bug-status "closed and DTS fixed — patch dropped" \
+  --wan-bug-status "merged in main (PR #25225)"
 ```
 
+`tools/release.sh` (host-side: gh + ssh are credentials, tooling model)
+gates before calling gh:
+
+1. the image must be `*/patched.bin` with its sibling `original.bin`;
+2. the router is healthy RIGHT NOW: ecc errors 0 + eth0 carrier 1
+   (§5 signature — no release for an unverified boot);
+3. `<rev>` is read from the router (`ubus call system board`), tag
+   `openwrt-<rev>`; if the release exists it is immutable: the run
+   no-ops (a re-flash of the same rev reuses the release);
+4. `just ecc-patch original.bin` is re-run and must reproduce the exact
+   bytes of the image being released (deterministic — catches any
+   post-flash modification);
+5. notes are assembled from the template below with the sha256, the DTB
+   reference values parsed from the re-run, and the bug-status flags
+   (defaults assume both bugs still open — pass the flags when the
+   matrix says otherwise);
+6. after `gh release create`, the asset digest is verified against the
+   local sha256 (create's exit code is not the end).
+
+`--dry-run` prints the notes without creating anything. The asset is
+named `openwrt-<rev>-sysupgrade-ecc-patched.bin` (explicitly marked
+patched — never the official artifact name).
+
 ### Notes template
+
+Generated by `tools/release.sh` (the script fills every `<...>`); kept
+here as the contract for what a firmware release must record:
 
 ```markdown
 # OpenWrt <rev>, flashed <YYYY-MM-DD>
@@ -75,6 +109,47 @@ Boot verification: ecc errors 0, WAN up, internet OK.
 
 Adjust the "25 bytes / DTB hashes" line to "identical to official image"
 when the ECC patch is eventually dropped.
+
+## CI build path (GitHub Actions, `.github/workflows/firmware-release.yml`)
+
+The workflow reproduces the EXACT local tree state in CI and posts a
+**draft** release; `build/` is the manifest of that tree state:
+
+- `build/openwrt-base` — the pinned OpenWrt main commit
+- `build/patches/` — format-patch exports of the two local commits
+- `build/openwrt-feeds` — the pinned packages feed commit
+- `build/config-ra74` — the tree's `scripts/diffconfig.sh` fragment
+
+`just check` (build-manifest-check.sh) refuses any drift between the
+local tree and `build/`, so CI always rebuilds what the runbook builds.
+The run also fails fast if the tag exists (immutability) and fails on
+any defconfig guard (the dash device symbol, feed packages lost).
+
+Sequence for an upgrade via CI (replaces §2–§3 of the runbook, §4–§6b
+stay local and unchanged):
+
+1. fill the decision matrix; run the workflow (Actions → firmware-release)
+   — on a private repo it burns ~120–150 min of the monthly Actions
+   quota, on a public repo it is free/unlimited;
+2. it builds, ECC-patches, verifies structurally and creates the DRAFT
+   release (asset + sha256 + DTB values in the notes); the build is also
+   a run artifact as backup;
+3. owner downloads the asset, verifies the sha256, flashes
+   (`firmware/<date>/patched.bin`, `just flash`), §5 + §6b;
+4. publish: `gh release edit <tag> --draft=false` — only NOW is it a
+   release (an image that never ran on the device gets deleted, not
+   published);
+5. flash failed: `gh release delete <tag>`.
+
+Timing (4-vCPU runner): first run at a new base ~1.5–2.5 h (toolchain
+from scratch); same base+patches again ~30–60 min (toolchain + dl/
+cache). The cache is exact-key only on purpose — a different base is a
+full rebuild, never a stale toolchain.
+
+Manifest bump = the deliberate §2 procedure, mirrored: after re-applying
+the two commits on the new main in `~/Projects/openwrt`, regenerate
+`build/` (base sha, `format-patch`, diffconfig, feed sha) and re-run
+`just check`.
 
 ## Creating a milestone release (first one: 2026-12-01)
 

@@ -49,11 +49,14 @@ Hardware facts live in the README. TODOs live in the README.
   transcribed — transcribed state drifts.
 - The OpenWrt build tree is `~/Projects/openwrt` (outside this repo,
   never pushed): main + exactly two local commits (the at803x backport
-  + the ipq50xx config line). Describe it only by that rule — verify
+  and the ipq50xx config line). Describe it only by that rule — verify
   with `git log --oneline -3`, never transcribe hashes. Never
   `git pull`/`reset` it: a built image or Tested-by is only valid for
   its exact tree state; bumping main is a deliberate re-apply +
-  re-verify procedure (`docs/firmware-upgrade.md` §2).
+  re-verify procedure (`docs/firmware-upgrade.md` §2). The CI workflow
+  rebuilds this exact state from the `build/` manifest (base + the two
+  patches + feed + config); `just check` refuses drift between the tree
+  and the manifest.
 - **Raw evidence does not get a doc**: it goes in `logs/` as text, with
   the distilled conclusions edited into the relevant `docs/` page.
 - **Nothing is "historical record" by default**: once content is
@@ -67,20 +70,30 @@ Hardware facts live in the README. TODOs live in the README.
 ## Release policy (backup of binaries)
 
 Binaries never go into git, but every firmware version that runs (or ran)
-on the device is archived in a **private GitHub Release**, so a dead PC
-never strands the device. Full runbook — taxonomy, per-upgrade decision
+on the device is archived in a GitHub Release (visibility criterion
+below), so a dead PC never strands the device. Full runbook — taxonomy, per-upgrade decision
 matrix (ECC patch and WAN fix: check upstream, keep or drop), release
 creation commands and notes template — lives in **`docs/release-policy.md`**.
 Summary:
 
-- `stock-backup-YYYY-MM-DD` — immutable, created ONCE from the pre-flash
-  NAND dump (already exists: 2026-11-28). Never recreate or overwrite.
+- `stock-backup-*` — the pre-flash NAND dump. The 2026-11-28 release
+  was DELETED 2026-12-02: returning to stock needs only the web ROM
+  (`flash-procedure.md` "Returning to stock"), and the dump's
+  device-unique slices (bdata/0ART) exist nowhere else. Local copies:
+  `backups/` + `dist/` (sha256 in `MANIFEST.sha256`). Never publish it,
+  never re-dump.
+- `stock-rom-<version>` — the official Xiaomi ROM, vanilla (exists:
+  `stock-rom-1.0.63`). No device-unique data; fine at any visibility.
 - `openwrt-<rev>` — created after every **successful** firmware upgrade,
   by step 7 of `firmware-upgrade.md`: the exact image flashed, sha256 +
-  workaround status (applied/dropped and why) in the notes.
-- The repo and its releases MUST stay private forever: the stock dump
-  contains `bdata` (SN, miot_key) and `0ART`. Before ever making the repo
-  public, delete all releases.
+  workaround status (applied/dropped and why) in the notes. `just
+  release` automates it (gated).
+- Visibility: any release is publishable as long as no asset carries
+  device-identifying or credential data (criterion re-checked at every
+  release; 2026-12-02 audit: all three current releases are clean —
+  `stock-rom-1.0.63`, `openwrt-r0-eb9e414`, `wan-fix-2026-12-01`). The
+  stock dump is NEVER published at any visibility: it stays local
+  (`backups/` + `dist/`).
 - Rationale: workarounds (ECC patch, WAN PHY fix) are re-evaluated at
   each upgrade, but while the bugs persist the images themselves are
   device-specific artifacts — keep the last known good one downloadable.
