@@ -1,9 +1,20 @@
 # Post-flash restore runbook
 
 The single ordered checklist for everything a flash wipes. Applies to BOTH
-paths: firmware upgrade (`firmware-upgrade.md`, `sysupgrade -n -F`) and
-fresh install/reinstall (`flash-procedure.md` step 6). Walk it top to
-bottom; order matters (WAN first, so packages can download).
+paths: firmware upgrade (`firmware-upgrade.md`) and fresh install/reinstall
+(`flash-procedure.md` step 6). Walk it top to bottom; order matters (WAN
+first, so packages can download).
+
+Two flash modes, two wipe profiles:
+
+- `sysupgrade -n` (reset) or fresh install: everything below applies.
+- `sysupgrade -F` keep-settings (the standard since 2026-12-01, owner
+  preference: user config survives): the /etc selections survive (root
+  password, SSH key, uci configs, rc.local, cron, adblock/watchcat
+  settings, LuCI theme), so steps 1 and 5 and the uci parts of 7/8/9 are
+  usually just verifications. Still wiped: /usr files (netcheck-led),
+  custom /etc/init.d entries, /etc/hotplug.d files, installed packages
+  and the apk world pins (gotcha in step 6).
 
 All restore values are inlined in the steps below (single source). For
 the current state, the router itself is the truth: `ubus call system
@@ -16,12 +27,11 @@ workaround* reasoning: `esmt-ecc-bug.md`, `wan-phy-bug.md`, and
 
 | Lost | Restored in step |
 |---|---|
-| Root password (becomes empty) | 1 |
-| SSH key registration (authorized_keys wiped — OWNER re-registers it; the agent never touches it) | 1 |
-| `/etc/rc.local` + `/etc/hotplug.d/iface/09-wan-fix` (WAN PHY fix, 2 layers) | 2 |
-| All UCI config (firewall flow offload, network/WiFi/DNS) | 3, 5 |
+| Root password (only with `-n`; keep-settings preserves it) | 1 |
+| SSH key registration (only with `-n`; keep-settings preserves it — OWNER re-registers it when lost; the agent never touches it) | 1 |
+| All UCI config (only with `-n`; keep-settings preserves it) | 3, 5 |
 | Custom services (`/usr/bin/netcheck-led`, `/etc/init.d/netcheck-led`) | 4 |
-| Installed packages (LuCI, plugins) | 6 |
+| Installed packages + stale apk world pins | 6 |
 | Service config (LuCI theme, collectd, watchcat) + adblock (feeds, report, trigger) | 7, 8 |
 | apk auto-update cron line (`/etc/crontabs/root`) | 9 |
 | `/tmp` contents (always volatile) | — |
@@ -36,6 +46,8 @@ mount | head -1                   # /dev/root on /rom type squashfs
 ```
 
 ## 1. Root password + SSH key registration
+
+Skip entirely on keep-settings (both survive). On `-n`/fresh install:
 
 Right after the flash, key auth is broken (authorized_keys wiped) and
 the root password is empty. Ask the owner to choose ONE of:
@@ -70,25 +82,17 @@ The agent verifies key auth before relying on it for later steps;
 while it is unavailable, keep asking the owner for the password each
 session (transient `sshpass -p`) — do not cache or store it.
 
-## 2. WAN PHY fix — test FIRST, install only if the bug persists
+## 2. WAN PHY check (bug is FIXED on the current firmware)
 
-Removal test (full detail: `wan-phy-bug.md` "Workaround removal"):
+The flashed image carries the at803x probe-fix backport (`wan-phy-bug.md`
+"Current state"), so expect the link up by itself:
 ```sh
-cat /sys/class/net/eth0/carrier        # 1 = fixed upstream, skip install
-grep -E "^ *eth0:" /proc/net/dev       # RX packets > 0 = fixed
+cat /sys/class/net/eth0/carrier      # 1
+grep -E "^ *eth0:" /proc/net/dev     # RX packets > 0
 ```
-If carrier 0 / RX 0 (bug still present), install BOTH layers:
-
-```sh
-scp -O scripts/wan/09-wan-fix.hotplug root@192.168.0.1:/etc/hotplug.d/iface/09-wan-fix
-scp -O scripts/wan/qca8k-wan-fix.rclocal root@192.168.0.1:/etc/rc.local
-ssh root@192.168.0.1 'chmod +x /etc/hotplug.d/iface/09-wan-fix /etc/rc.local'
-```
-
-Hotplug is the primary (~+30 s to internet); rc.local only acts if the
-hotplug path fails. Then either reboot or run the rebind manually
-(commands in `wan-phy-bug.md`) and confirm the lease:
-internet roughly 30 s after power-on (pre-fix: ~73 s).
+If carrier 0 / RX 0, the flashed image does not carry the backport: see
+`wan-phy-bug.md` "Firmware upgrade criterion" before anything else. The
+v4 workaround scripts in `scripts/wan/` are contingency only.
 
 ## 3. Flow offloading (performance; nothing breaks if forgotten, speed just drops)
 
@@ -141,24 +145,50 @@ Verify: with internet up, `cat /sys/class/leds/yellow:wan/brightness` = 0
 
 ## 6. Packages
 
-With WAN working, direct:
+On a self-built image, first make the feeds available (the auto-generated
+distfeeds only has base + target):
+
 ```sh
-ssh root@192.168.0.1 'apk add luci uhttpd uhttpd-mod-ubus sqm-scripts \
-  luci-app-sqm adblock luci-app-adblock nlbwmon luci-app-nlbwmon \
-  luci-app-statistics luci-lib-chartjs \
-  luci-theme-material collectd-mod-ping collectd-mod-conntrack \
+printf "https://downloads.openwrt.org/snapshots/packages/aarch64_cortex-a53/%s/packages.adb\n" packages luci routing telephony >> /etc/apk/repositories.d/customfeeds.list
+apk update
+```
+
+Keep-settings only: strip the stale version pins the old image left in
+`/etc/apk/world` first, or apk aborts with `breaks world[...]`:
+
+```sh
+sed -i '/></d' /etc/apk/world
+```
+
+With WAN working, direct (only the deliberate choices are explicit;
+everything else comes as a dependency):
+
+```sh
+ssh root@192.168.0.1 'apk add luci luci-theme-material luci-app-adblock \
+  luci-app-statistics collectd-mod-ping collectd-mod-conntrack \
   collectd-mod-uptime luci-app-watchcat luci-app-filemanager tcpdump-mini'
 ```
-(exact names verified against the running image 2026-11-29; the LuCI
-frontends are separate packages from the services — `sqm` alone installs
-no UI. `tcpdump-mini` is required by adblock's DNS Report — without it
-the report tab shows nothing.)
 
-No WAN (fix failed)? Fallback pattern: `apk-tunnel.md`.
+Pulled automatically, do NOT list: `uhttpd` + `uhttpd-mod-ubus` (via luci),
+`adblock` (via luci-app-adblock), `watchcat` (via luci-app-watchcat),
+`collectd` and its default mods (via luci-app-statistics). Explicit
+because nothing pulls them: the three collectd mods above (chosen
+monitors), the theme, filemanager, and `tcpdump-mini` (required by the
+adblock DNS Report, otherwise the tab shows nothing).
+
+Not installable on the self-built kernel (verified 2026-12-01, do not
+retry): `sqm-scripts`/`luci-app-sqm` (needs `kmod-sched-cake`) and
+`nlbwmon`/`luci-app-nlbwmon` (needs `kmod-nf-conntrack-netlink`). Neither
+kmod exists in the current feeds because the kernel config carries
+neither symbol. SQM was disabled anyway (incompatible with flow
+offloading) and `luci-lib-chartjs` was only nlbwmon's dependency.
+
+No WAN? Fallback pattern: `apk-tunnel.md`.
 
 ## 7. System services (LuCI theme, collectd, watchcat)
 
-Theme and collectd monitoring plugins (dnsmasq/WAN DNS hardening is §5):
+On keep-settings the uci below is already in place: just (re)start the
+services. Full config for the `-n` path:
 
 ```sh
 ssh root@192.168.0.1 "uci set luci.main.mediaurlbase='/luci-static/material-dark' \
@@ -244,6 +274,9 @@ capture restarts; re-process anytime with
 
 ## 9. Weekly package updates (userspace only, unattended)
 
+On keep-settings the cron line survives (verify with
+`logread | grep apk-upgrade`). For the `-n` path:
+
 ```sh
 ssh root@192.168.0.1 'echo "17 4 * * 0 { apk update; apk upgrade; } 2>&1 | logger -t apk-upgrade" > /etc/crontabs/root && /etc/init.d/cron restart'
 ```
@@ -259,9 +292,9 @@ sysupgrade stay forbidden (ESMT ECC); firmware follows
 
 ## 10. Final verification (in this order)
 
-1. Reboot test — the WAN fix must fire by itself if installed:
-   `logread | grep qca8k-wan-fix` (a rebind line = bug still present,
-   fix worked; no line AND internet OK = consider removing it)
+1. Reboot test: with the backport firmware the internet must come up by
+   itself. `logread | grep qca8k-wan-fix` must show NO lines (a rebind line
+   would mean the v4 workaround got reinstalled: remove it)
 2. Internet + LED: ping 9.9.9.9, yellow Internet LED off
 3. LuCI: http://192.168.0.1 reachable
 4. Speed: step 3 spot-check
