@@ -1,4 +1,4 @@
-# Release policy: archiving firmware binaries (private, never git)
+# Release policy: GitHub Releases (firmware binaries + milestone tags)
 
 Operational rules for GitHub Releases on `c4i0b/redmi-ax-5400-openwrt`.
 Binaries never enter git (`.gitignore`: `backups/`, `firmware/`, `dist/`);
@@ -9,9 +9,10 @@ the summary. Run everything from the repo root in the `xmir` distrobox
 ## Release taxonomy
 
 | Tag | When | Contents | Mutable? |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `stock-backup-YYYY-MM-DD` | ONCE, pre-flash NAND dump (exists: 2026-11-28) | full dump tar.zst + patched factory/sysupgrade images | **immutable — never recreate/overwrite** |
 | `openwrt-<rev>` (e.g. `openwrt-r38612-8cad97a221`) | after every **successful** upgrade, once §1–§7 of `firmware-upgrade.md` all pass | the exact image that was flashed (+ patches applied or "none") | immutable; a re-flash attempt of the same rev reuses the tag |
+| `<name>-YYYY-MM-DD` (e.g. `wan-fix-2026-12-01`) | at project milestones only (bug fixed/validated, major restructure) | source tag on master, no assets; changelog as notes | immutable |
 
 `<rev>` is the short revision from `ubus call system board`
 (`release.revision`, e.g. `r38612-8cad97a221` — strip after the dash only
@@ -32,9 +33,9 @@ outcome in the release notes — this is what makes a future reader able to
 drop them safely.
 
 | Workaround | Check if fixed | If fixed | If not fixed |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | ESMT ECC patch (image) | openwrt/openwrt#26663 closed AND DTS derives ECC from OOB size (verify the DTB in the image, `firmware-upgrade.md` §1) | flash the official image unpatched; release notes say "no patch applied, #26663 fixed" | patch with `scripts/ecc/_fitpatch.py` (25 bytes, DTB hashes), release the **patched** image |
-| WAN PHY fix (`/etc/rc.local`) | openwrt/openwrt#25225 merged / `eth0` carrier=1 with RX>0 at first boot WITHOUT the fix (`wan-phy-bug.md` removal test) | do NOT reinstall rc.local; delete `scripts/wan/qca8k-wan-fix.rclocal` + doc sections; release notes say "WAN fix dropped, #25225 in" | re-copy `scripts/wan/qca8k-wan-fix.rclocal` to `/etc/rc.local` after flash (`sysupgrade -n` wipes it) |
+| WAN PHY (was: rc.local rebind) | `17baf30a0e64` in the flashed kernel: `eth0` carrier 1 + RX > 0 at first boot with NO fix installed (`wan-phy-bug.md` upgrade criterion) | drop the local backport commit + the `scripts/wan/` contingency files + doc sections in the same change; notes say "WAN fix in main" | the image MUST be built with the backport (`firmware-upgrade.md` §2); the v4 scripts are last-resort contingency only |
 
 ## Creating an `openwrt-<rev>` release
 
@@ -74,6 +75,39 @@ Boot verification: ecc errors 0, WAN up, internet OK.
 
 Adjust the "25 bytes / DTB hashes" line to "identical to official image"
 when the ECC patch is eventually dropped.
+
+## Creating a milestone release (first one: 2026-12-01)
+
+At a real project milestone — a bug fixed and validated upstream, a major
+repo restructure — tag the master HEAD and write the changelog as the
+release notes. No binary assets: the tag is the source.
+
+```sh
+# notes: write to a file first (gh --notes-file; avoids shell quoting)
+gh release create "<name>-YYYY-MM-DD" \
+  --repo c4i0b/redmi-ax-5400-openwrt \
+  --target master \
+  --latest=false \
+  --title "<milestone title>" \
+  --notes-file /tmp/<name>-notes.md
+git fetch --tags origin   # gh creates the remote tag only; sync local
+```
+
+Learnings from the first one (`wan-fix-2026-12-01`):
+
+- `--latest=false` matters: the **firmware** release must stay the
+  "Latest" pointer (it is the last-known-good image anchor), a source
+  tag is not.
+- `--notes-file`, never inline `--notes` — multi-line changelogs with
+  links and backticks do not survive shell quoting.
+- `git fetch --tags` afterwards: `gh` creates the tag on the remote only,
+  the local repo stays tagless without it.
+- Notes format = same as firmware releases: what/why prose, highlight
+  bullets, a "Workaround status" line (both bugs), links to the evidence
+  logs at the tag and to any upstream thread.
+- Changelog material: `git log --oneline` since the last milestone + the
+  session's test logs. Do not transcribe state (hashes) — link or
+  describe by rule (AGENTS.md policy).
 
 ## Local hygiene
 
