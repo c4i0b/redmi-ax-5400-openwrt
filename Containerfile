@@ -29,6 +29,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         iputils-ping \
         iproute2 \
         procps \
+        quilt \
+        gawk \
+        libncurses-dev \
     && pip3 install --break-system-packages --no-cache-dir \
         requests pyftpdlib ssh2-python \
     && apt-get clean && rm -rf /var/lib/apt/lists/*

@@ -32,7 +32,9 @@ agent-skills base-images decision rules:
   on 3.13; the old ad-hoc ubuntu:22.04/py3.10 approach depended on luck)
 
 Baked in: python3 + pip, requests, pyftpdlib, ssh2-python,
-openssh-client, sshpass, git, curl, wget, ping, iproute2, procps.
+openssh-client, sshpass, git, curl, wget, ping, iproute2, procps, quilt,
+gawk, libncurses-dev (the OpenWrt image build prereqs, needed for every
+firmware build since 2026-12-01).
 
 NOT baked (bind-mounted from host home at use time): xmir-patcher
 checkout, this repo, the ESMT patch scripts.

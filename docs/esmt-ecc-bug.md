@@ -5,7 +5,7 @@
 Two NAND vendors ship inside the Xiaomi Redmi AX5400 (RA74):
 
 | NAND | OOB | OpenWrt official image | Why |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | GigaDevice | 128 B | **boots fine** | 8-bit ECC fits in 128 B OOB |
 | **ESMT F50D1G41LB** (this unit) | 64 B | **boot loop** | 8-bit ECC needs 112 B OOB |
 
@@ -24,7 +24,7 @@ hardcoded; official snapshot images still carry `nand-ecc-strength = <8>`.
 
 SSH into stock firmware (or read `dmesg` after initramfs boots):
 
-```
+```text
 [    1.517533] nand: device found, Manufacturer ID: 0xc8, Chip ID: 0x11
 [    1.528411] nand: 128 MiB, SLC, erase size: 128 KiB, page size: 2048, OOB size: 64
 ```
@@ -42,13 +42,13 @@ Change `nand-ecc-strength` from 8 to 4 inside the DTB of the image
 
 Verification values for this device's DTB (must match after patching):
 
-```
+```text
 crc32 = 0xc0eb1050
 sha1  = 8eef57820bf27220c4e1bddfcf84a4f974a96094
 ```
 
-These match the values documented by the original hardware investigation
-(see `logs/esmt-evidence.md`), proving byte-identical patch output.
+These match the values documented by the original hardware
+investigation, proving byte-identical patch output.
 
 ### Patching images
 
@@ -84,14 +84,13 @@ mtd erase ubi_kernel   # mtd18
 mtd erase rootfs       # mtd19
 ```
 
-Tools copied from https://github.com/843901020/RedMi-AX5400-openwrt-esmt
-(Apache/unknown license, keep attribution). Original analysis: `logs/esmt-evidence.md`
-(Chinese, machine-translatable); the full upstream README also lives in that
-GitHub repo.
+Tools copied from <https://github.com/843901020/RedMi-AX5400-openwrt-esmt>
+(Apache/unknown license, keep attribution). Original analysis: that
+repo's README (Chinese, machine-translatable).
 
 ## Partition map on this unit (OpenWrt view)
 
-```
+```text
 mtd18  0x00A80000  0x02400000  "ubi_kernel"   <- U-Boot boots slot 0 from here
 mtd19  0x02E80000  0x05180000  "rootfs"
 ```

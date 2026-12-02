@@ -1,162 +1,123 @@
 # Upgrading the firmware WITHOUT bricking (ESMT-safe procedure)
 
-The only safe upgrade path for this device. Do this instead of
-`luci-app-attendedsysupgrade`, LuCI's flash dialog, or plain `sysupgrade`
-with a downloaded image — all of those brick this router
-(see `esmt-ecc-bug.md` for why).
+The only safe upgrade path for this device. Not `luci-app-attendedsysupgrade`,
+not LuCI's flash dialog, not plain `sysupgrade` with a downloaded image: all
+of those brick this router (`esmt-ecc-bug.md` explains why). Every image
+must satisfy BOTH:
 
-## 1. Check whether upstream fixed the bug
+1. **ESMT ECC patch** — while openwrt/openwrt#26663 is open (§1).
+2. **The at803x probe-fix backport** (`17baf30a0e64`) — until it lands in
+   OpenWrt main, a downloaded snapshot brings the WAN CPU-link bug back
+   (`wan-phy-bug.md`, "Firmware upgrade criterion"). Upgrades therefore
+   BUILD the image from our own tree.
 
-If openwrt/openwrt#26663 is closed AND the shipped DTS derives ECC from
-OOB size (not hardcoded), official images become safe — verify first:
+## 1. Check upstream bug status (both, every upgrade)
 
-```bash
-# download official sysupgrade.bin, extract kernel from tar, then:
-python3 - <<'EOF'
-# quick check: find nand-ecc-strength in the DTB inside the FIT
-# (reuse the FDT walker from scripts/ecc/_fitpatch.py)
-EOF
-# hardcoded=8 -> still broken, continue below
-```
+- openwrt/openwrt#26663 (ECC): closed AND the shipped DTS derives ECC from
+  OOB size instead of hardcoding 8 → official images become safe and this
+  doc shrinks to a download + flash.
+- `17baf30a0e64` present in OpenWrt main (target/linux patches or kernel
+  tarball) → same, for the WAN bug.
 
-Until then: patch everything.
+Both still open as of 2026-12-01 → build:
 
-## 2. Download and patch the new image
+## 2. Build the image
 
-```bash
-cd <workdir>
-# current snapshot images:
-wget https://downloads.openwrt.org/snapshots/targets/qualcommax/ipq50xx/openwrt-qualcommax-ipq50xx-xiaomi_redmi-ax5400-squashfs-sysupgrade.bin
+Tree: `~/Projects/openwrt` = main + exactly two local commits: the
+backport of `17baf30a0e64` and the one-line ipq50xx config fix
+(`wan-phy-bug.md` "Current state"). `git log --oneline -3` must show
+exactly main plus those two. Bumping main: fetch, reset, re-apply them,
+then re-verify the quilt stack
+(`make target/linux/clean && make target/linux/prepare QUILT=1`, then
+`quilt push -a` must reach the top patch with rc=0).
 
-# 2a. extract the kernel from the tar
-python3 - <<'EOF'
-import tarfile
-src = 'openwrt-qualcommax-ipq50xx-xiaomi_redmi-ax5400-squashfs-sysupgrade.bin'
-d = open(src, 'rb').read()
-tf = tarfile.open(src)
-m = [x for x in tf.getmembers() if x.name.endswith('/kernel')][0]
-open('kernel.itb', 'wb').write(d[m.offset_data:m.offset_data + m.size])
-print('kernel extracted:', m.size)
-EOF
-
-# 2b. patch it
-python3 scripts/ecc/_fitpatch.py kernel.itb kernel-p4.itb 4
-
-# 2c. overwrite in place (equal length, preserves FWx0 metadata)
-python3 - <<'EOF'
-import tarfile
-src = 'openwrt-qualcommax-ipq50xx-xiaomi_redmi-ax5400-squashfs-sysupgrade.bin'
-dst = 'sysupgrade-patched.bin'
-d = bytearray(open(src, 'rb').read())
-tf = tarfile.open(src)
-m = [x for x in tf.getmembers() if x.name.endswith('/kernel')][0]
-kern = open('kernel-p4.itb', 'rb').read()
-assert len(kern) == m.size, 'kernel size changed - cannot in-place patch'
-d[m.offset_data:m.offset_data + m.size] = kern
-open(dst, 'wb').write(d)
-print('patched image written:', dst)
-EOF
-```
-
-## 3. Verify BEFORE flashing (mandatory)
-
-```bash
-# exactly 25 bytes differ from the original
-cmp -l original.bin sysupgrade-patched.bin | wc -l    # must be 25
-
-# and the DTB hashes inside kernel-p4.itb:
-#   crc32 0xc0eb1050
-#   sha1  8eef57820bf27220c4e1bddfcf84a4f974a96094
-# (re-walk the FDT with the _fitpatch.py walker to read them)
-```
-
-If byte count differs or hashes mismatch: STOP. Do not flash.
-If kernel size differs from the previous release (assert fails), the
-overwrite method needs adjusting — study `esmt-ecc-bug.md` first.
-
-## 4. Flash
+Config gotchas: the device symbol uses a DASH
+(`CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_xiaomi_redmi-ax5400`), an
+underscore is silently dropped by defconfig and the build falls back to
+another device; current main also needs the committed one-line ipq50xx
+config fix (kernel syncconfig prompts otherwise).
 
 ```sh
-scp -O sysupgrade-patched.bin root@192.168.0.1:/tmp/fw.bin
-ssh root@192.168.0.1
-sha256sum /tmp/fw.bin        # confirm integrity, compare with PC-side hash
-sysupgrade -n -F /tmp/fw.bin
+distrobox enter xmir -- bash -lc 'cd ~/Projects/openwrt && git log --oneline -3'
+# expect: config fix on top of the backport on top of main
+distrobox enter xmir -- bash -lc 'cd ~/Projects/openwrt && rm -f /tmp/build.log && nohup make -j"$(nproc)" > /tmp/build.log 2>&1 & disown; echo started'
+# poll /tmp/build.log; on failure rerun make -j1 V=s to see the real error
 ```
 
-Notes:
-- `-n` keeps settings reset (cleanest; settings also may not survive a
-  snapshot jump anyway). To attempt settings preservation, use plain
-  `sysupgrade -F` — but snapshot-to-snapshot config migration is not
-  guaranteed.
-- The `mtd erase ubi_kernel/rootfs` step from the *initial install*
-  (`flash-procedure.md`) is only needed when the partitions contain
-  data written with a DIFFERENT ECC setting than the running kernel.
-  Upgrades with patched images keep ECC=4 everywhere, so it is normally
-  unnecessary — but if `sysupgrade` aborts during `ubiattach`, erase both
-  partitions and retry.
+Output: `bin/targets/qualcommax/ipq50xx/openwrt-qualcommax-ipq50xx-
+xiaomi_redmi-ax5400-squashfs-sysupgrade.bin`. Record its sha256 in the
+log before moving on. Tools needed in the box are baked into the tooling
+image (quilt, gawk, libncurses-dev) since the 2026-12-01 image rebuild.
+
+## 3. ECC patch + structural verification (MANDATORY)
+
+One tool, run in the box from the repo root:
+
+```sh
+mkdir -p firmware/<date> && cd firmware/<date>
+cp <built image> original.bin
+python3 scripts/ecc/ecc_patch_selfbuilt.py original.bin patched.bin
+```
+
+It extracts the kernel from the sysupgrade tar, patches every
+`nand-ecc-strength` 8→4, recomputes and fixes the fdt-1 hash nodes,
+splices the kernel back in place (equal length: the tar must never be
+repacked, it loses the `FWx0` metadata — `esmt-ecc-bug.md`), and verifies
+structurally: every differing byte must be an ECC node byte or inside the
+fdt-1 hash values, all nodes must read 4, and the hash nodes must match
+the recomputed DTB hashes. It prints the new DTB crc32/sha1 — those are
+the reference values FOR THIS IMAGE (equal to the historical fixed values
+only if the DTB is unchanged; the tool notes the match when it happens).
+
+The tool exits non-zero on ANY verification failure: STOP, do not flash.
+Expect roughly 25 differing bytes (1 ECC node byte + 4 crc + 20 sha1; a
+recomputed hash byte can coincide unchanged, so slightly fewer is fine).
+
+## 4. Flash (keep settings)
+
+```sh
+scp -O patched.bin root@192.168.0.1:/tmp/fw.bin
+ssh root@192.168.0.1 'sha256sum /tmp/fw.bin'   # compare with the PC side
+ssh root@192.168.0.1 'sysupgrade -F /tmp/fw.bin'
+```
+
+Keep-settings (no `-n`) is the standard since 2026-12-01: user config
+survives; see `post-flash-restore.md` for what still gets wiped. Use
+`-n -F` only when a config reset is deliberately wanted.
 
 ## 5. Verify the new boot
 
 ```sh
-ssh root@192.168.0.1
-dmesg | grep -ci "ecc error"        # must be 0
-mount | head -1                      # /dev/root on /rom type squashfs
-fw_printenv flag_boot_rootfs         # 0
+ssh root@192.168.0.1 'dmesg | grep -ci "ecc error"'   # 0
+cat /sys/class/net/eth0/carrier                        # 1, WAN by itself
+grep eth0 /proc/net/dev                                # RX packets > 0
 ```
+
+The positive signature for the WAN fix is the CPU-link coming up at probe
+time (qca8k `Link is Up - 1Gbps/Full` a few seconds into the kernel log,
+before netifd opens wan). Boot loop instead: `flash-procedure.md`
+"Recovery from brick".
 
 ## 6. Re-check the carried workarounds (every upgrade)
 
-Two bug workarounds ride on top of upstream bugs. After every flash,
-verify whether each is still needed — both are documented with their
-upstream tracking and removal tests:
+- **ESMT ECC**: still needed while #26663 is open (§1); health check is
+  the `ecc error` count in §5.
+- **WAN PHY**: fixed by the backport in the built image — the §5 checks
+  ARE the test. Carrier 0 means the image lacks the backport: rebuild.
+- When both close upstream: stop building, use official images, and
+  delete the workaround sections, scripts and doc parts in the same
+  change (`esmt-ecc-bug.md`, `wan-phy-bug.md`, this flow).
 
-- **ESMT ECC patch**: if openwrt/openwrt#26663 is fixed in the flashed
-  revision (§1 above), official images become safe and patching stops.
-  Health check regardless: `dmesg | grep -ci "ecc error"` must be 0.
-- **WAN PHY fix** (`wan-phy-bug.md`, openwrt/openwrt#25225): removal test
-  = `eth0` carrier 1 with RX > 0 at first boot WITHOUT the fix.
+## 6b. Restore what the flash wiped
 
-When both are fixed upstream, delete the workaround files and the
-corresponding doc sections — they exist only for as long as the bugs do.
+`docs/post-flash-restore.md` (on keep-settings: mostly verifications,
+plus packages and netcheck-led).
 
-## 6b. Restore everything the flash wiped
+## 7. Archive the flashed image as a private release
 
-`sysupgrade -n` (our standard) wipes settings, services, packages and the
-root password. The ordered restore runbook — test-then-reinstall for the
-WAN fix, flow offloading, netcheck-led, base config, packages, final
-verification — is **`docs/post-flash-restore.md`**. Same runbook covers a
-fresh install (flash-procedure.md step 7). Do not skip it: most items
-fail silently (speed drops, LED indicator gone, no web UI).
+After §5–§6b pass, publish the exact image now running: commands and
+notes template in `docs/release-policy.md`. Notes record the sha256 and
+the state of both workarounds (applied/dropped, with reasons).
 
-## 7. Archive the flashed image as a private release (every upgrade)
-
-After §1–§6b pass, publish the exact image that is now running as
-`openwrt-<rev>` (rev from `ubus call system board`), so there is always a
-remotely downloadable last-known-good. Full runbook, notes template and
-the decision matrix: **`docs/release-policy.md`**. Short version:
-
-```sh
-sha256sum sysupgrade-patched.bin          # put this in the release notes
-gh release create "openwrt-<rev>" --title "OpenWrt <rev> (ECC-patched)" \
-  --notes "Image actually flashed on 2026-XX-XX. sha256: <hash>.
-  Workarounds carried: <ECC patch / WAN rc.local fix / none — fixed upstream>." \
-  sysupgrade-patched.bin
-```
-
-Each release records the workaround outcomes from §1 and §6 — if the
-upgrade fixed a carried bug, say so in the notes and delete the
-corresponding workaround from the repo, so future agents do not re-apply
-it blindly. The stock-backup release is immutable and must never be
-touched.
-
-Boot loop instead? Do not keep power-cycling; the router may flip
-`flag_boot_rootfs` on failed boots. Boot into U-Boot (hold Reset + power
-~20 s) and follow recovery in `flash-procedure.md` / `logs/esmt-evidence.md` §8.
-
-## Before you start, always
-
-- Confirm `backups/` exists and is intact (the way back to stock).
-- Record the sha256 of the running firmware before upgrading
-  (`sha256sum /dev/mtd18` is not stable — instead save the image file
-  you flashed last time, or note the revision from
-  `ubus call system board`).
+Before starting any of this: `backups/` exists and is intact — it is the
+way back to stock.
