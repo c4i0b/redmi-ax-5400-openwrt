@@ -1,8 +1,8 @@
 set shell := ["bash", "-cu"]
 
 router := "root@192.168.0.1"
-box := "/home/caio/Projects/redmi-ax-5400-openwrt"
-tree := "/home/caio/Projects/openwrt"
+box := "~/Projects/redmi-ax-5400-openwrt"
+tree := "~/Projects/openwrt"
 
 # Everything that needs the toolchain runs in the ephemeral tooling
 # container (podman compose run --rm tooling; model: agent-skills

@@ -9,6 +9,29 @@ requires an ECC patch on every image before flashing (OpenWrt issue #26663:
 reports success and the router boot loops. Every image must be ECC-patched
 first as described in `docs/esmt-ecc-bug.md`.**
 
+## Development
+
+The host needs only `just` + `podman` + `ssh`. Every toolchain command
+runs in the ephemeral tooling container (`compose.yml` + `Containerfile`,
+model: agent-skills ephemeral-tooling — `docs/tooling.md` has the full
+picture). Common recipes:
+
+```sh
+just                  # list all recipes
+just validate         # container contract + router reachable from inside
+just tree-check       # build-tree invariant (below)
+just build            # firmware image build
+just ecc-patch <img>  # ECC patch + structural verification
+just flash firmware/<date>/patched.bin   # gated flash
+just shell            # interactive container shell
+just board            # router state snapshot
+```
+
+The build tree lives at `~/Projects/openwrt` (outside this repo): main
++ exactly two local commits (the at803x backport + the ipq50xx config
+fix). Verify with `just tree-check`; never `git pull`/`reset` it
+(AGENTS.md). Firmware upgrades follow `docs/firmware-upgrade.md` only.
+
 ## Hardware (static facts)
 
 - SoC: Qualcomm IPQ5018 (2x Cortex-A53 @ 1.0 GHz, arm64), 512 MB DDR3
@@ -32,13 +55,6 @@ first as described in `docs/esmt-ecc-bug.md`.**
 The running firmware revision is on the router (`ubus call system board`);
 what ran historically is recorded in the private releases
 (`docs/release-policy.md`).
-
-## TODOs
-
-- Set up SQM on WAN (limits ~85-90% of measured speed). NOTE: SQM
-  requires DISABLING flow offloading, which measured ~640-720 Mbps
-  sustained (vs ~410-480 without) — decide latency vs raw speed first
-  (details: `docs/post-flash-restore.md` step 3).
 
 ## Versioned content
 

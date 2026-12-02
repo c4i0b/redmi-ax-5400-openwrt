@@ -16,8 +16,8 @@ services:
       # Session caches die with each run; durable state lives in the two
       # bind mounts below. HOME at the host path keeps the tools'
       # self-locating paths (expanduser) working unchanged.
-      - HOME=/home/caio
-    working_dir: /home/caio/Projects/redmi-ax-5400-openwrt
+      - HOME=${HOME}
+    working_dir: ${HOME}/Projects/redmi-ax-5400-openwrt
     volumes:
-      - /home/caio/Projects/redmi-ax-5400-openwrt:/home/caio/Projects/redmi-ax-5400-openwrt:z
-      - /home/caio/Projects/openwrt:/home/caio/Projects/openwrt:z
+      - ${HOME}/Projects/redmi-ax-5400-openwrt:${HOME}/Projects/redmi-ax-5400-openwrt:z
+      - ${HOME}/Projects/openwrt:${HOME}/Projects/openwrt:z
