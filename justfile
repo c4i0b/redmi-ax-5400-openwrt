@@ -1,6 +1,6 @@
 set shell := ["bash", "-cu"]
 
-router := "root@192.168.0.1"
+router := env_var_or_default("ROUTER", "root@192.168.0.1")
 box := "~/Projects/redmi-ax-5400-openwrt"
 tree := "~/Projects/openwrt"
 
@@ -13,6 +13,12 @@ run := "podman compose run --rm tooling"
 
 @default:
     just --list
+
+# Repo self-checks: md links resolve, no orphan docs (invariant-as-recipe
+# for the docs policy). Read-only, host-side.
+check:
+    bash tools/checks/links-check.sh
+    bash tools/checks/docs-coverage.sh
 
 # Build (or rebuild) the tooling image from the Containerfile.
 image:

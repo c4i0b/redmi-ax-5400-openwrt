@@ -20,6 +20,10 @@ compose `tooling` service therefore sets `network_mode: host`. Under
 rootless podman, host mode shares the host network stack without gaining
 any host privilege (`user: "0:0"` maps to the unprivileged host user).
 Router ssh and gh stay host-side (credentials rule of the model).
+Canonical write-ups (from the agent-skills model, derived from this
+repo's migration): `references/host-network.md` and
+`references/build-trees.md` under
+`~/Projects/agent-skills/skills/project-setup/ephemeral-tooling/model/`.
 
 ## Layout
 
