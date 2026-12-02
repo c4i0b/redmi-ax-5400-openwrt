@@ -56,11 +56,14 @@ jobs:
     timeout-minutes: 330
     env:
       OPENWRT_DIR: /mnt/openwrt
-      ASSET: openwrt-qualcommax-ipq50xx-xiaomi_redmi-ax5400-sysupgrade
     steps:
       - name: "checkout repo"
-        # actions pinned by commit SHA (gh-actions-conventions rule 1)
+        # actions pinned by commit SHA (gh-actions-conventions rule 1);
+        # no step uses the checkout's git credentials (releases go through
+        # gh + GH_TOKEN), so nothing persists (zizmor artipacked)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: "resolve the pinned tree state (fail fast on existing tag)"
         env:
@@ -73,12 +76,15 @@ jobs:
           BASE_REV="${IN_BASE_REV:-$(cat build/openwrt-base)}"
           SHORT_REV="$(printf '%s' "$BASE_REV" | cut -c1-7)"
           TAG="${IN_TAG:-openwrt-r0-$SHORT_REV}"
+          ASSET="openwrt-qualcommax-ipq50xx"
+          ASSET="${ASSET}-xiaomi_redmi-ax5400-squashfs-sysupgrade"
           MANIFEST_HASH="$(cat build/openwrt-base build/config-ra74 \
             build/patches/*.patch | sha256sum | cut -c1-16)"
           {
             echo "BASE_REV=$BASE_REV"
             echo "SHORT_REV=$SHORT_REV"
             echo "TAG=$TAG"
+            echo "ASSET=$ASSET"
             echo "MANIFEST_HASH=$MANIFEST_HASH"
           } >> "$GITHUB_ENV"
           echo "base: $BASE_REV  tag: $TAG  (dry_run=$IN_DRY_RUN)"
