@@ -112,9 +112,19 @@ plus packages and netcheck-led).
 
 ## 7. Archive the flashed image as a private release
 
-After §5–§6b pass, publish the exact image now running: commands and
-notes template in `docs/release-policy.md`. Notes record the sha256 and
-the state of both workarounds (applied/dropped, with reasons).
+After §5–§6b pass, publish the exact image now running:
 
-Before starting any of this: `backups/` exists and is intact — it is the
+```sh
+just release firmware/<date>/patched.bin
+```
+
+`tools/release.sh` gates (healthy boot, deterministic ECC re-verification,
+immutable tag) and assembles the notes — runbook and template in
+`docs/release-policy.md`. Notes record the sha256 and the state of both
+workarounds (applied/dropped, with reasons). §2–§3 can alternatively run
+in CI (the draft-release workflow, `release-policy.md` "CI build path")
+— §4–§6b are always local.
+
+Before starting any of this: `backups/` exists and is intact — together
+with the web ROM (`flash-procedure.md` "Returning to stock") it is the
 way back to stock.

@@ -23,6 +23,7 @@ just tree-check       # build-tree invariant (below)
 just build            # firmware image build
 just ecc-patch <img>  # ECC patch + structural verification
 just flash firmware/<date>/patched.bin   # gated flash
+just release firmware/<date>/patched.bin # archive as GitHub Release
 just shell            # interactive container shell
 just board            # router state snapshot
 ```
@@ -73,10 +74,13 @@ what ran historically is recorded in the private releases
 - `firmware/`: ECC-patched OpenWrt images
 - `dist/`: bundle prepared for GitHub Release upload
 
-These binaries stay out of git history. They are published as Release assets
-in a private repository, verified with `MANIFEST.sha256`. The dump contains
-sensitive device data (WiFi calibration in `0ART` and the Xiaomi cloud token
-in `bdata`). The repository must remain private.
+These binaries stay out of git history. The current firmware images are
+archived as private Release assets. The stock dump is local-only since
+2026-12-02 (its release was deleted; the ROM is re-obtainable from the
+web, `docs/flash-procedure.md` "Returning to stock"). Everything is
+verified with `MANIFEST.sha256`. The dump contains sensitive device
+data (WiFi calibration in `0ART` and the Xiaomi cloud token in
+`bdata`): never publish it.
 
 ## Firmware upgrade
 

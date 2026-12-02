@@ -38,15 +38,18 @@ repo's migration): `references/host-network.md` and
 ## Commands
 
 ```sh
-just image                 # build the image (after Containerfile edits)
+just image                 # build the image + one-time host setup
+                           # (git hooks path, .githooks/pre-commit)
 just validate              # deps + router reachable FROM the container
 just shell                 # interactive container shell
 just tree-check            # build-tree invariant (AGENTS.md rule)
 just build                 # firmware image build
 just ecc-patch <image>     # ECC patch + structural verification
 just flash <patched.bin>   # gated flash (firmware-upgrade.md)
+just check                 # links + doc coverage + build/ manifest mirror
 just board                 # router state snapshot
 just wan-check             # WAN + ECC health (read-only)
+just release <patched.bin> # archive as GitHub Release (release-policy.md)
 just install-netcheck-led  # post-flash-restore step 4
 just adblock-report        # process the DNS report now
 just apk-proxy             # reverse apk proxy (docs/apk-tunnel.md)
@@ -65,8 +68,12 @@ agent-skills base-images decision rules:
 
 Baked in: python3 + pip, requests, pyftpdlib, ssh2-python,
 openssh-client, sshpass, git, curl, wget, ping, iproute2, procps, quilt,
-gawk, libncurses-dev (the OpenWrt image build prereqs, needed for every
-firmware build since 2026-12-01).
+gawk, libncurses-dev, unzip, file, rsync, bzip2, xz-utils (the OpenWrt
+build prereqs, fresh-tree complete since 2026-12-02 — `unzip`, `file`
+and `rsync` were missing and only the stale prereq stamp in the local
+tree had hidden it; found by the CI smoke test). The GitHub workflow
+installs the same set on its runner — keep the two lists in sync (it
+cross-references this file).
 
 NOT baked (bind-mounted at use time): this repo's tools, the openwrt
 tree, xmir-patcher checkout.

@@ -68,6 +68,28 @@ Performed 2026-11-28. Host OS: Linux PC (`caio`), internet via phone hotspot
   Stock slot (rootfs_1) survives until then; the full dump in `backups/`
   restores everything.
 
+## Returning to stock (ROM is re-obtainable from the web)
+
+Only the ROM is needed: every OpenWrt flash (sysupgrade and this
+procedure) writes just the kernel/rootfs slots — `bdata`, `0ART` and
+the bootloaders survive on the device itself, and stock configures the
+NAND ECC correctly (the ESMT bug is OpenWrt-DTS-specific, so no patch
+on the stock image).
+
+- ROM 1.0.63 (same as the pre-flash unit): `miwifi_ra74_firmware_
+  7937d_1.0.63.bin`, MD5 `9e219468394bcaf3ab5677b99697937d` — archived
+  as the `stock-rom-1.0.63` release (origin: official download page
+  miwifi.com/miwifi_download.html / CDN
+  `cdn.cnbj1.fds.api.mi-img.com/xiaoqiang/rom/ra74/...`; mirrors:
+  miuirom.org, mirom.ezbox.idv.tw).
+- The `.bin` is an HDR1 upgrade package, NOT a raw UBI image: locate the
+  UBI start offset in the file and write it via the OpenWrt-to-stock
+  path (public reference: geekery.cn note "Redmi AX5400 从 OpenWrt 刷回
+  官方固件"), or use Xiaomi's Mi Router repair tool flow.
+- The full dump (`backups/`, plus the `dist/` bundle with the release
+  sha256) stays local as the deep-catastrophe fallback; it is
+  deliberately never published (bdata/0ART, release-policy.md).
+
 ## What the backup actually contains (validated 2026-11-28)
 
 The dump was taken from **stock firmware before any flash** (xmir-patcher
