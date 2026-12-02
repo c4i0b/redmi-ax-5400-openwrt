@@ -1,0 +1,6 @@
+# Pinned feeds for the CI build (docs/release-policy.md, CI path).
+# Format: <name> <clone-url> <commit>  (comments start with #)
+# Mirrors the local tree's feeds/ state; drift is caught by
+# `just check` (tools/checks/build-manifest-check.sh).
+# GitHub mirrors are used for cloning speed + arbitrary-sha fetch.
+packages https://github.com/openwrt/packages.git 2db9615cacf5e635f851ae3dc9e24e0d33150c9e

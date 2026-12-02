@@ -1,0 +1,306 @@
+name: firmware-release
+
+# Build + ECC patch + DRAFT release from the pinned tree state in build/.
+# Reproduces in CI the exact local build tree (AGENTS.md rule: OpenWrt
+# main + exactly two local commits): base commit (build/openwrt-base),
+# the two patches (build/patches/), the pinned packages feed
+# (build/openwrt-feeds) and the config fragment (build/config-ra74).
+# The manifest is kept in sync with ~/Projects/openwrt by `just check`
+# (tools/checks/build-manifest-check.sh).
+#
+# The created release is a DRAFT: it only becomes real after the image is
+# flashed and firmware-upgrade.md §4-§6b pass, then published with
+#   gh release edit <tag> --draft=false
+# Releases are immutable (docs/release-policy.md): the run fails fast if
+# the tag already exists.
+#
+# Cost: ~1.5-2.5 h on the 4-vCPU runner with a cold cache; ~30-60 min
+# with a warm toolchain cache (same base+patches). Free/unlimited minutes
+# on a public repo; on a private repo it burns the monthly quota.
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_rev:
+        description: "OpenWrt main commit (default: build/openwrt-base)"
+        type: string
+        required: false
+        default: ""
+      tag:
+        description: "Release tag (default: openwrt-r0-<short base rev>)"
+        type: string
+        required: false
+        default: ""
+      extra_notes:
+        description: "Markdown appended to the release notes"
+        type: string
+        required: false
+        default: ""
+      dry_run:
+        description: "Build + verify only, skip the draft release"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: firmware-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: "build + ECC patch + draft release"
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      OPENWRT_DIR: /mnt/openwrt
+      ASSET: openwrt-qualcommax-ipq50xx-xiaomi_redmi-ax5400-sysupgrade
+    steps:
+      - name: "checkout repo"
+        # actions pinned by commit SHA (gh-actions-conventions rule 1)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: "resolve the pinned tree state (fail fast on existing tag)"
+        env:
+          IN_BASE_REV: ${{ inputs.base_rev }}
+          IN_TAG: ${{ inputs.tag }}
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          BASE_REV="${IN_BASE_REV:-$(cat build/openwrt-base)}"
+          SHORT_REV="$(printf '%s' "$BASE_REV" | cut -c1-7)"
+          TAG="${IN_TAG:-openwrt-r0-$SHORT_REV}"
+          MANIFEST_HASH="$(cat build/openwrt-base build/config-ra74 \
+            build/patches/*.patch | sha256sum | cut -c1-16)"
+          {
+            echo "BASE_REV=$BASE_REV"
+            echo "SHORT_REV=$SHORT_REV"
+            echo "TAG=$TAG"
+            echo "MANIFEST_HASH=$MANIFEST_HASH"
+          } >> "$GITHUB_ENV"
+          echo "base: $BASE_REV  tag: $TAG  (dry_run=$IN_DRY_RUN)"
+          df -h / /mnt || true
+          if [ "$IN_DRY_RUN" != "true" ] \
+             && gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+                >/dev/null 2>&1; then
+            echo "::error::release $TAG already exists —"
+            echo "releases are immutable (release-policy.md)."
+            echo "Re-flashing the same rev reuses the existing release;"
+            echo "delete an aborted draft first if that is what this is."
+            exit 1
+          fi
+
+      - name: "install build prerequisites (mirrors the Containerfile)"
+        # Keep this list in sync with the Containerfile apt set — two lists
+        # are the known trap (gh-actions-conventions rule 12). A published
+        # prebaked image would remove it; not worth a registry while this
+        # apt window is small and low-variance.
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential quilt gawk libncurses-dev unzip \
+            bzip2 xz-utils file rsync
+
+      - name: "restore toolchain + downloads cache"
+        # Exact key only, no restore-keys fallback on purpose: a different
+        # base rev means different toolchain inputs — a miss must trigger a
+        # full rebuild, never a stale-toolchain build.
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        # pinned v4 (gh-actions-conventions rule 1)
+        with:
+          path: |
+            /mnt/openwrt/dl
+            /mnt/openwrt/staging_dir/toolchain-*
+            /mnt/openwrt/build_dir/toolchain-*
+          key: ot-${{ env.BASE_REV }}-${{ env.MANIFEST_HASH }}
+
+      - name: "fetch OpenWrt main at the pinned commit"
+        run: |
+          set -euo pipefail
+          git init -q "$OPENWRT_DIR"
+          git -C "$OPENWRT_DIR" config user.name ci-build
+          git -C "$OPENWRT_DIR" config user.email ci-build@localhost
+          git -C "$OPENWRT_DIR" remote add origin \
+            https://github.com/openwrt/openwrt.git
+          git -C "$OPENWRT_DIR" fetch --depth 1 origin "$BASE_REV"
+          git -C "$OPENWRT_DIR" checkout --detach FETCH_HEAD
+          git -C "$OPENWRT_DIR" log --oneline -1
+
+      - name: "apply the local patches (tree-check shape)"
+        run: |
+          set -euo pipefail
+          git -C "$OPENWRT_DIR" am "$GITHUB_WORKSPACE"/build/patches/*.patch
+          git -C "$OPENWRT_DIR" log --oneline -3
+          count="$(git -C "$OPENWRT_DIR" rev-list --count HEAD~2..HEAD)"
+          [ "$count" = 2 ] \
+            || { echo "::error::tree shape is not base + 2 patches"; exit 1; }
+
+      - name: "pin the packages feed (build/openwrt-feeds)"
+        run: |
+          set -euo pipefail
+          cd "$OPENWRT_DIR"
+          : > feeds.conf
+          while read -r feed url sha; do
+            case "$feed" in ''|'#'*) continue ;; esac
+            printf 'src-git %s %s^%s\n' "$feed" "$url" "$sha" \
+              | tee -a feeds.conf
+          done < "$GITHUB_WORKSPACE/build/openwrt-feeds"
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: "configure + defconfig guards"
+        run: |
+          set -euo pipefail
+          cd "$OPENWRT_DIR"
+          cp "$GITHUB_WORKSPACE/build/config-ra74" .config
+          make defconfig
+          # guards: the dash device symbol and the feed packages must
+          # survive defconfig (firmware-upgrade.md §2 gotchas)
+          grep -qx \
+            'CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_xiaomi_redmi-ax5400=y' \
+            .config || {
+              echo "::error::device symbol lost in defconfig"
+              echo "(underscore/dash gotcha, firmware-upgrade.md §2)"
+              exit 1
+            }
+          grep -qx 'CONFIG_PACKAGE_mdio-tools=y' .config || {
+            echo "::error::mdio-tools lost — feed pinning failed"
+            exit 1
+          }
+          grep -qx 'CONFIG_PACKAGE_kmod-mdio-netlink=y' .config
+
+      - name: "build the image"
+        run: |
+          set -euo pipefail
+          cd "$OPENWRT_DIR"
+          df -h .
+          make -j"$(nproc)" > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { tail -n 250 "$RUNNER_TEMP/build.log"; exit 1; }
+          tail -n 3 "$RUNNER_TEMP/build.log"
+          ls -la bin/targets/qualcommax/ipq50xx/
+
+      - name: "ECC patch + structural verification (§3)"
+        run: |
+          set -euo pipefail
+          cd "$OPENWRT_DIR"
+          OUT="$RUNNER_TEMP/release"
+          mkdir -p "$OUT"
+          cp "bin/targets/qualcommax/ipq50xx/${ASSET}.bin" "$OUT/original.bin"
+          python3 "$GITHUB_WORKSPACE/tools/ecc/ecc_patch_selfbuilt.py" \
+            "$OUT/original.bin" "$OUT/patched.bin" | tee "$OUT/ecc-report.txt"
+          cp "$OUT/patched.bin" "$OUT/${ASSET}-ecc-patched.bin"
+          ( cd "$OUT" \
+            && sha256sum original.bin "${ASSET}-ecc-patched.bin" \
+              | tee sha256.txt )
+
+      - name: "compose the release notes"
+        env:
+          IN_EXTRA_NOTES: ${{ inputs.extra_notes }}
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/release"
+          CRC="$(sed -n 's/^  DTB crc32 = //p' "$OUT/ecc-report.txt")"
+          SHA="$(sed -n 's/^  DTB sha1  = //p' "$OUT/ecc-report.txt")"
+          NDIFF="$(sed -n \
+            's/^bytes differing: \([0-9]*\).*/\1/p' "$OUT/ecc-report.txt")"
+          SUM="$(awk '$2 ~ /ecc-patched/ {print $1}' "$OUT/sha256.txt")"
+          for v in CRC SHA NDIFF SUM; do
+            [ -n "${!v:-}" ] \
+              || { echo "::error::cannot parse the ECC report"; exit 1; }
+          done
+          patch_list="$(git -C "$OPENWRT_DIR" log --format='- %s' HEAD~2..HEAD)"
+          feeds_list="$(
+            while read -r feed _url sha; do
+              case "$feed" in ''|'#'*) continue ;; esac
+              echo "- $feed @ $sha"
+            done < "$GITHUB_WORKSPACE/build/openwrt-feeds"
+          )"
+          extra="$IN_EXTRA_NOTES"
+          cat > "$OUT/notes.md" <<EOF
+          # OpenWrt r0-$SHORT_REV — DRAFT (CI build, NOT yet flashed)
+
+          **Built by GitHub Actions from the pinned tree state (\`build/\`).
+          Nothing here has touched the device: publish only after
+          firmware-upgrade.md §4-§6b pass, with**
+          \`gh release edit $TAG --draft=false\`
+
+          Built from OpenWrt main \`$BASE_REV\` plus the pinned local
+          patches:
+          $patch_list
+
+          Feeds (pinned):
+          $feeds_list
+
+          ECC patch: APPLIED — DTB-only, nand-ecc-strength 8->4:
+          $NDIFF bytes differ from the unpatched build, DTB crc32 $CRC,
+          sha1 $SHA (structural verification passed; see ecc-report.txt).
+
+          sha256 (\`${ASSET}-ecc-patched.bin\`): \`$SUM\`
+
+          Flash checklist (owner):
+          1. Download the asset, verify the sha256 above.
+          2. \`mkdir -p firmware/<date> && cp <asset>
+          firmware/<date>/patched.bin\`, then
+          \`just flash firmware/<date>/patched.bin\` (§4).
+          3. §5 health checks + §6b restore runbook.
+          4. \`gh release edit $TAG --draft=false\` — this then becomes
+          the last-known-good release.
+          5. Flash failed or rolled back? \`gh release delete $TAG\` —
+          no release for an image that never ran on the device.
+          ${extra:+
+          ---
+
+          $extra}
+          EOF
+          sed -i 's/^          //' "$OUT/notes.md"
+          cat "$OUT/notes.md"
+
+      - name: "upload the build outputs as run artifact (backup)"
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        # pinned v4
+        with:
+          name: firmware-r0-${{ env.SHORT_REV }}
+          path: ${{ runner.temp }}/release/
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: "create the DRAFT release"
+        if: ${{ inputs.dry_run != true }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/release"
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_REF_NAME" \
+            --draft \
+            --title "OpenWrt r0-$SHORT_REV (ECC-patched, CI draft)" \
+            --notes-file "$OUT/notes.md" \
+            "$OUT/${ASSET}-ecc-patched.bin"
+          # verify-after-publish: the create exit code is not the end
+          # (release skill, dev-discipline)
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --json isDraft,assets > "$OUT/created.json"
+          grep -q '"isDraft":true' "$OUT/created.json" \
+            || { echo "::error::release $TAG is not a draft"; exit 1; }
+          n_assets="$(gh release view "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --json assets --jq 'assets | length')"
+          [ "$n_assets" = 1 ] \
+            || { echo "::error::expected 1 asset, got $n_assets"; exit 1; }
+          echo "draft release $TAG verified (1 asset)"
+
+      - name: "save the toolchain + downloads cache"
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        # pinned v4
+        with:
+          path: |
+            /mnt/openwrt/dl
+            /mnt/openwrt/staging_dir/toolchain-*
+            /mnt/openwrt/build_dir/toolchain-*
+          key: ot-${{ env.BASE_REV }}-${{ env.MANIFEST_HASH }}
