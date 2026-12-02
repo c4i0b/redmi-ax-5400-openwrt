@@ -121,6 +121,10 @@ jobs:
       - name: "fetch OpenWrt main at the pinned commit"
         run: |
           set -euo pipefail
+          # /mnt on GitHub runners is root-owned; claim it for the runner
+          # user (65G free there; / only has ~20G, too tight for the build)
+          sudo mkdir -p "$OPENWRT_DIR"
+          sudo chown "$(id -u):$(id -g)" "$OPENWRT_DIR"
           git init -q "$OPENWRT_DIR"
           git -C "$OPENWRT_DIR" config user.name ci-build
           git -C "$OPENWRT_DIR" config user.email ci-build@localhost
