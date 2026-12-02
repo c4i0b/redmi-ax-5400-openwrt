@@ -22,8 +22,10 @@ import tarfile
 import tempfile
 import zlib
 
-REPO = os.path.expanduser('~/Projects/redmi-ax-5400-openwrt')
-FITPATCH = os.path.join(REPO, 'tools/ecc/_fitpatch.py')
+# self-locating: works in the tooling-container bind mount and in a
+# plain checkout (CI) alike
+FITPATCH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        '_fitpatch.py')
 
 # load the walker from the sibling module by path (no sys.path games)
 _spec = importlib.util.spec_from_file_location('_fitpatch', FITPATCH)

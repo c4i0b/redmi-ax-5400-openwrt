@@ -15,14 +15,18 @@ run := "podman compose run --rm tooling"
     just --list
 
 # Repo self-checks: md links resolve, no orphan docs (invariant-as-recipe
-# for the docs policy). Read-only, host-side.
+# for the docs policy), build/ manifest mirrors the local tree. Read-only
+# (the manifest check uses a temp git worktree, removed on exit).
 check:
     bash tools/checks/links-check.sh
     bash tools/checks/docs-coverage.sh
+    bash tools/checks/build-manifest-check.sh
 
-# Build (or rebuild) the tooling image from the Containerfile.
+# Build (or rebuild) the tooling image from the Containerfile. Also does
+# the one-time host setup (git hooks path, model pattern) — idempotent.
 image:
     podman compose build tooling
+    git config core.hooksPath .githooks
 
 # Validate the container contract (docs/tooling.md validation line).
 validate:
@@ -73,6 +77,13 @@ flash image:
         exit 1
     fi
     ssh -o BatchMode=yes {{ router }} 'sysupgrade -F /tmp/fw.bin'
+
+# Archive the flashed image as the openwrt-<rev> release
+# (release-policy.md, firmware-upgrade.md §7). Host-side (gh + ssh are
+# credentials): gates router health, re-verifies the ECC patch, composes
+# the notes, calls gh.
+release image *args:
+    bash tools/release.sh "{{ image }}" {{ args }}
 
 # Restore netcheck-led (post-flash-restore.md step 4).
 install-netcheck-led:

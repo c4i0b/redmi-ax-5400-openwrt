@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Pre-commit gate (model: agent-skills/project-setup ephemeral-tooling,
+# git hooks wrapper pattern). The repo self-checks are plain bash + git
+# (no container needed), so host git invokes them directly.
+set -euo pipefail
+exec just check
