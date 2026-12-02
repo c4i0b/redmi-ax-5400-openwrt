@@ -93,5 +93,5 @@ option 4). Consequences, verified byte-level (see `MANIFEST.sha256`):
 ## Host-side helpers used during the flash
 
 - APK installs without WAN: see `apk-tunnel.md`.
-- distrobox `xmir` (the repo image, `docs/tooling.md`) has all
+- The tooling container (`just shell`, `docs/tooling.md`) has all
   xmir-patcher deps installed.

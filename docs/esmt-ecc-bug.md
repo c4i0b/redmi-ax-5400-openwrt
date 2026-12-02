@@ -54,10 +54,10 @@ investigation, proving byte-identical patch output.
 
 ```bash
 # initramfs-factory.ubi (UBI container: kernel volume holds the FIT)
-python3 scripts/ecc/_ubipatch.py <in.ubi> <out.ubi> 4
+python3 tools/ecc/_ubipatch.py <in.ubi> <out.ubi> 4
 
 # Bare FIT / kernel extracted from a sysupgrade tar
-python3 scripts/ecc/_fitpatch.py <in.bin> <out.bin> 4
+python3 tools/ecc/_fitpatch.py <in.bin> <out.bin> 4
 ```
 
 `sysupgrade.bin` is a **tar + trailing metadata (`FWx0` JSON)** — it cannot be

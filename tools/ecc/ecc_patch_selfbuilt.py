@@ -6,7 +6,8 @@ the snapshot reference hashes do not apply: verification is structural
 (which bytes changed, where) instead of against fixed constants.
 
 Usage:  python3 ecc_patch_selfbuilt.py <built-sysupgrade.bin> <output.bin>
-Run inside the xmir box. Exits non-zero on ANY verification failure.
+Run via `just ecc-patch <image>` (tooling container). Exits non-zero on
+ANY verification failure.
 
 SHA-1 is not a security choice here: it is the algorithm of the FIT hash-2
 node that the bootloader itself verifies (hence usedforsecurity=False).
@@ -22,7 +23,7 @@ import tempfile
 import zlib
 
 REPO = os.path.expanduser('~/Projects/redmi-ax-5400-openwrt')
-FITPATCH = os.path.join(REPO, 'scripts/ecc/_fitpatch.py')
+FITPATCH = os.path.join(REPO, 'tools/ecc/_fitpatch.py')
 
 # load the walker from the sibling module by path (no sys.path games)
 _spec = importlib.util.spec_from_file_location('_fitpatch', FITPATCH)

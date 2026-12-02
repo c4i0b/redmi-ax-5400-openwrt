@@ -59,7 +59,7 @@ ends, CPU-link autoneg at probe time, 0 ECC errors. Evidence:
 on PR #25225:
 <https://github.com/openwrt/openwrt/pull/25225#issuecomment-7330691847>.
 
-`scripts/wan/09-wan-fix.hotplug` and `scripts/wan/qca8k-wan-fix.rclocal`
+`tools/wan/09-wan-fix.hotplug` and `tools/wan/qca8k-wan-fix.rclocal`
 stay in the repo only as contingency until `17baf30a0e64` reaches OpenWrt
 main. `/root/wan-rebind.sh` remains on the router as a manual rescue helper.
 
@@ -71,7 +71,7 @@ bug returns. After any flash, check first without installing anything:
 `cat /sys/class/net/eth0/carrier` (expect 1) and `grep eth0 /proc/net/dev`
 (RX > 0). When the flashed kernel already has the fix (probe-time CPU-link
 in dmesg, or the patch present in the target tree), delete the
-`scripts/wan/` contingency files in the same change.
+`tools/wan/` contingency files in the same change.
 
 ## Durable device facts
 

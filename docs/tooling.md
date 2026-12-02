@@ -1,22 +1,52 @@
-# Tooling container (distrobox) workflow
+# Tooling container workflow
 
-The whole router workflow runs inside a distrobox container built from the
-repo's `Containerfile`. The image owns the complete toolchain; the container
-is disposable cache, not state.
+The whole router workflow runs in a throwaway container built from this
+repo's `Containerfile` (the image owns the complete toolchain). Model:
+`~/Projects/agent-skills` ephemeral-tooling — the host provides only
+`just` + `podman` + `ssh`; every toolchain command goes through the
+justfile dispatcher (`podman compose run --rm tooling`). Recipe logic
+lives under `tools/`, simple checks inline in the justfile.
 
-## Why distrobox (not plain podman / compose)
+## Why compose + host network (the old distrobox rationale)
 
-The workflow needs the **host network namespace**:
+The workflow needs the HOST network namespace:
 
 - the SSH reverse tunnel (`ssh -R 8001:127.0.0.1:8000`) must bind a
   loopback the HOST also reaches
 - router LAN access (192.168.0.1) must behave exactly like from the host
 
-Distrobox containers share the host network; rootless podman's default
-networking (pasta/slirp4tans NAT) does not. The agent-skills
-`ephemeral-tooling` model (podman compose, ephemeral runs) is therefore
-adapted: same "image owns the toolchain" principle, distrobox as the
-runner because of host-net.
+Rootless podman's default networking (pasta/slirp NAT) does not; the
+compose `tooling` service therefore sets `network_mode: host`. Under
+rootless podman, host mode shares the host network stack without gaining
+any host privilege (`user: "0:0"` maps to the unprivileged host user).
+Router ssh and gh stay host-side (credentials rule of the model).
+
+## Layout
+
+- `compose.yml` — the single `tooling` service: host network, user 0:0,
+  the repo and `~/Projects/openwrt` bind-mounted at their host paths
+  (`:z` for SELinux) so the tools' self-locating paths keep working.
+  `HOME` stays container-local: session caches die with each run.
+- `justfile` — the dispatcher. Durable state lives in the bind mounts
+  (the openwrt tree keeps `dl/` and `build_dir/` for incremental builds);
+  everything else is ephemeral.
+
+## Commands
+
+```sh
+just image                 # build the image (after Containerfile edits)
+just validate              # deps + router reachable FROM the container
+just shell                 # interactive container shell
+just tree-check            # build-tree invariant (AGENTS.md rule)
+just build                 # firmware image build
+just ecc-patch <image>     # ECC patch + structural verification
+just flash <patched.bin>   # gated flash (firmware-upgrade.md)
+just board                 # router state snapshot
+just wan-check             # WAN + ECC health (read-only)
+just install-netcheck-led  # post-flash-restore step 4
+just adblock-report        # process the DNS report now
+just apk-proxy             # reverse apk proxy (docs/apk-tunnel.md)
+```
 
 ## Base image choice
 
@@ -25,51 +55,25 @@ agent-skills base-images decision rules:
 
 - **glibc required**: `ssh2-python` (xmir-patcher dep) is a C extension;
   Alpine/musl is a trap here
-- apt to bake the toolchain; official distrobox support (wolfi is not
-  validated with distrobox)
-- `build-essential` is baked so `ssh2-python` **builds from source** even
-  when no wheel exists for the current Python (validated: builds clean
-  on 3.13; the old ad-hoc ubuntu:22.04/py3.10 approach depended on luck)
+- apt to bake the toolchain; official distrobox support was the original
+  reason (kept after the compose migration: it is a plain distro either
+  way)
 
 Baked in: python3 + pip, requests, pyftpdlib, ssh2-python,
 openssh-client, sshpass, git, curl, wget, ping, iproute2, procps, quilt,
 gawk, libncurses-dev (the OpenWrt image build prereqs, needed for every
 firmware build since 2026-12-01).
 
-NOT baked (bind-mounted from host home at use time): xmir-patcher
-checkout, this repo, the ESMT patch scripts.
-
-## Commands
-
-```bash
-# build (or rebuild after editing the Containerfile)
-cd ~/Projects/redmi-ax-5400-openwrt
-podman build -t redmi-ax5400/tooling:latest -f Containerfile .
-
-# (re)create the distrobox — safe to rm anytime, everything is in the image
-distrobox rm --force xmir
-distrobox create --yes -n xmir -i localhost/redmi-ax5400/tooling:latest
-
-# validate the box after (re)creation
-distrobox enter xmir -- bash -lc '
-  python3 -c "import ssh2, requests, pyftpdlib; print(\"deps ok\")"
-  ping -c 1 -W 2 192.168.0.1 >/dev/null && echo ROUTER_REACHABLE
-'
-
-# everyday use (non-interactive)
-distrobox enter xmir -- bash -lc 'cd ~/Projects/redmi-ax-5400-openwrt && <cmd>'
-
-# interactive shell
-distrobox enter xmir
-```
+NOT baked (bind-mounted at use time): this repo's tools, the openwrt
+tree, xmir-patcher checkout.
 
 ## Invariants
 
-- After ANY edit to `Containerfile`: rebuild, rm + create the box, run the
-  validation line. The box and image must never drift apart.
-- Never `apt`/`pip` install inside the box to "fix" something permanently —
-  that state dies with the container. Add it to the Containerfile, rebuild.
-- One-off installs for an experiment are fine (they are the ephemerality
-  working as intended).
-- The ECC patchers were validated on Python 3.13 in this image: patched
-  DTB hashes match the reference values (`docs/esmt-ecc-bug.md`).
+- After ANY edit to `Containerfile`: `just image` + `just validate`. The
+  box/image must never drift apart. Never install-at-runtime to fix
+  something — add it to the Containerfile and rebuild.
+- No direct/bypass mode, on purpose: host Python is too new for the
+  tooling (AGENTS.md). The image is the contract.
+- The distrobox box (`xmir`) is GONE since 2026-12-01. Old doc commands
+  like `distrobox enter xmir -- bash -lc '...'` map to `just shell` or a
+  specific `just` recipe.
