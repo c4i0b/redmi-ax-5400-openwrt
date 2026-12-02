@@ -15,7 +15,11 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 UPSTREAM = 'https://downloads.openwrt.org'
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+try:
+    PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+except ValueError:
+    print('port must be an integer')
+    sys.exit(1)
 
 # canonical opener with a default User-Agent (redirects still followed:
 # HTTPRedirectHandler is part of the default handlers)
