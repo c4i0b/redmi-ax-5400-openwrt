@@ -696,3 +696,11 @@ count=0
   in the first 23 min after boot 5, WAN up continuous, ecc 0.
 [open] services restore (netcheck-led, watchcat, sqm, adblock, collectd)
   pending per post-flash-restore.md (packages wiped by sysupgrade).
+[restore] post-flash-restore re-applied 2026-12-01 (keep-settings adaptations):
+  skipped (preserved): step 1, 3, 5, uci of 7/8/9; restored: netcheck-led (4),
+  packages minimal explicit set (6), services re-enabled (7), adblock reload (8).
+  Boot 6 verification: carrier 1000, wan up, ping OK, 0 wanfix lines, ecc 0,
+  LED off, LuCI 200/login, all services enabled. Not installable on this
+  kernel: sqm (kmod-sched-cake), nlbwmon (kmod-nf-conntrack-netlink) —
+  neither symbol in kernel config; sqm was disabled anyway; chartjs dropped
+  (only nlbwmon needed it).
