@@ -46,6 +46,7 @@ else
     | sed -E 's#^git@github.com:##; s#^https://github.com/##; s#\.git$##')"
 fi
 patch_base="https://github.com/$repo_slug/blob/master/build/patches"
+docs_base="https://github.com/$repo_slug/blob/master/docs"
 # format-patch wraps long subjects (RFC822 continuation lines) - join
 
 if [ -z "${ASSET:-}" ]; then
@@ -94,7 +95,9 @@ feed_rows="$(
 case "$mode" in
   ci)
     cat <<EOF
-Built by GitHub Actions from the pinned \`build/\` tree state. ECC patched and structurally verified. Flash procedure: \`docs/firmware-upgrade.md\` §4 to §6b (\`just flash\`).
+Built by GitHub Actions from the pinned \`build/\` tree state.
+ECC patched and structurally verified.
+Flash procedure: [\`docs/firmware-upgrade.md\`]($docs_base/firmware-upgrade.md) (\`just flash\`).
 
 | Field | Value |
 | --- | --- |
@@ -176,7 +179,7 @@ $feed_rows
 | --- | --- |
 | [ECC patch #26663](https://github.com/openwrt/openwrt/issues/26663) | Applied. Bug status: $ecc_status |
 | [WAN probe fix backport PR #25225](https://github.com/openwrt/openwrt/pull/25225) | Applied, built from our tree. Bug status: $wan_status |
-| netcheck-led, WiFi/DNS config, flow offloading | Restored per \`post-flash-restore.md\` |
+| netcheck-led, WiFi/DNS config, flow offloading | Restored per [\`post-flash-restore.md\`]($docs_base/post-flash-restore.md) |
 
 ## Boot verification
 
