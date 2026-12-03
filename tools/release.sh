@@ -96,41 +96,21 @@ trap 'rm -rf "$tmpdir"' EXIT
 before="$(sha256sum "$image" | cut -d' ' -f1)"
 ( cd "$REPO" && just ecc-patch "$orig" ) > "$tmpdir/ecc-report.txt" 2>&1 \
   || { cat "$tmpdir/ecc-report.txt"; die "ECC re-verification failed"; }
-# podman-compose emits CRLF on the captured output — normalize before parsing
-tr -d '\r' < "$tmpdir/ecc-report.txt" > "$tmpdir/ecc-report.clean"
-mv "$tmpdir/ecc-report.clean" "$tmpdir/ecc-report.txt"
-after="$(sha256sum "$image" | cut -d' ' -f1)"
-[ "$before" = "$after" ] \
-  || die "patcher output differs from the file being released — the image was modified after flashing?"
+# shared verdict (with the deterministic re-run compare) — same checker
+# as the CI release job, one implementation (tools/ecc/report_check.sh)
+if ! bash "$REPO/tools/ecc/report_check.sh" \
+     "$tmpdir/ecc-report.txt" "$before" "$image" \
+     > "$tmpdir/report-vals.txt"; then
+  cat "$tmpdir/ecc-report.txt"
+  die "ECC re-verification failed (report or determinism)"
+fi
 
-grep -q '^VERIFICATION PASSED$' "$tmpdir/ecc-report.txt" || die "no VERIFICATION PASSED in the ECC report"
-crc="$(sed  -n 's/^  DTB crc32 = //p'   "$tmpdir/ecc-report.txt")"
-sha1="$(sed -n 's/^  DTB sha1  = //p'   "$tmpdir/ecc-report.txt")"
-ndiff="$(sed -n 's/^bytes differing: \([0-9]*\).*/\1/p' "$tmpdir/ecc-report.txt")"
-[ -n "$crc" ] && [ -n "$sha1" ] && [ -n "$ndiff" ] \
-  || die "cannot parse the DTB reference values from the ECC report"
-
-# --- notes (release-policy.md template, auto-filled) -----------------------
-sum="$after"
-today="$(date +%F)"
+# --- notes: shared generator (tools/notes.sh, also used by CI) -----
+sum="$before"
 notes="$tmpdir/notes.md"
-cat > "$notes" <<EOF
-# OpenWrt $rev, flashed $today
-
-Image flashed and running on the device: $asset (content: the §3
-patched.bin), sha256: $sum ($ndiff bytes differ from the unpatched
-build; DTB hashes crc32 $crc / sha1 $sha1).
-
-Workarounds evaluated:
-- ECC patch: APPLIED (#26663 status: $ecc_status)
-- WAN probe-fix backport: APPLIED — image built from our tree
-  (PR #25225 status: $wan_status)
-- netcheck-led, WiFi/DNS config, flow offloading: restored per
-  post-flash-restore.md runbook
-
-Boot verification at release time: ecc errors 0, WAN carrier 1 (both
-gated by tools/release.sh before this release was created).
-EOF
+ECC_STATUS="$ecc_status" WAN_STATUS="$wan_status" \
+  bash "$REPO/tools/notes.sh" flashed "$tag" "$sum" \
+    "$tmpdir/ecc-report.txt" > "$notes"
 if [ -n "$notes_extra" ]; then
   { echo; echo '---'; echo; cat "$notes_extra"; } >> "$notes"
 fi

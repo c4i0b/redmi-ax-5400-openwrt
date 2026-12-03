@@ -223,68 +223,21 @@ jobs:
               | tee sha256.txt )
 
       - name: "compose the release notes"
+        # shared generator with the local release path (tools/notes.sh):
+        # one notes template, no wording drift between CI and local
         env:
           IN_EXTRA_NOTES: ${{ inputs.extra_notes }}
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/release"
-          CRC="$(sed -n 's/^  DTB crc32 = //p' "$OUT/ecc-report.txt")"
-          SHA="$(sed -n 's/^  DTB sha1  = //p' "$OUT/ecc-report.txt")"
-          NDIFF="$(sed -n \
-            's/^bytes differing: \([0-9]*\).*/\1/p' "$OUT/ecc-report.txt")"
           SUM="$(awk '$2 ~ /ecc-patched/ {print $1}' "$OUT/sha256.txt")"
-          for v in CRC SHA NDIFF SUM; do
-            [ -n "${!v:-}" ] \
-              || { echo "::error::cannot parse the ECC report"; exit 1; }
-          done
-          patch_list="$(git -C "$OPENWRT_DIR" log --format='- %s' HEAD~2..HEAD)"
-          feeds_list="$(
-            while read -r feed _url sha; do
-              case "$feed" in ''|'#'*) continue ;; esac
-              echo "- $feed @ $sha"
-            done < "$GITHUB_WORKSPACE/build/openwrt-feeds"
-          )"
-          extra="$IN_EXTRA_NOTES"
-          cat > "$OUT/notes.md" <<EOF
-          # OpenWrt r0-$SHORT_REV — CI build, ready to download and flash
-
-          Built by GitHub Actions from the pinned tree state (\`build/\`) —
-          the same tree the local runbook builds. ECC-patched and
-          structurally verified (see below). Flash per
-          firmware-upgrade.md §4-§6b (\`just flash\`).
-
-          Built from OpenWrt main \`$BASE_REV\` plus the pinned local
-          patches:
-          $patch_list
-
-          Feeds (pinned):
-          $feeds_list
-
-          ECC patch: APPLIED — DTB-only, nand-ecc-strength 8->4:
-          $NDIFF bytes differ from the unpatched build, DTB crc32 $CRC,
-          sha1 $SHA (structural verification passed; see ecc-report.txt).
-
-          sha256 (\`${ASSET}-ecc-patched.bin\`): \`$SUM\`
-
-          Build provenance: run
-          \`$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\`
-          (the release job re-verified the artifact: the ECC patcher
-          reproduces the shipped bytes exactly).
-
-          Flash checklist (owner):
-          1. Download the asset, verify the sha256 above.
-          2. \`mkdir -p firmware/<date> && cp <asset>
-          firmware/<date>/patched.bin\`, then
-          \`just flash firmware/<date>/patched.bin\` (§4).
-          3. §5 health checks + §6b restore runbook.
-          4. Flash failed or rolled back? \`gh release delete $TAG\` —
-          no release for an image that never ran on the device.
-          ${extra:+
-          ---
-
-          $extra}
-          EOF
-          sed -i 's/^          //' "$OUT/notes.md"
+          [ -n "$SUM" ] \
+            || { echo "::error::no sha256 in sha256.txt"; exit 1; }
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs"
+          GITHUB_RUN_URL="$RUN_URL/$GITHUB_RUN_ID" \
+          EXTRA_NOTES="$IN_EXTRA_NOTES" \
+          bash tools/notes.sh ci "$TAG" "$SUM" "$OUT/ecc-report.txt" \
+            > "$OUT/notes.md"
           cat "$OUT/notes.md"
 
       - name: "upload the build outputs as run artifact"
@@ -337,20 +290,23 @@ jobs:
           path: ${{ runner.temp }}/release
 
       - name: "re-verify the artifact (deterministic ECC re-run)"
-        # same gate as the local tools/release.sh: the patcher must
-        # reproduce, byte-identical, the exact bytes being published —
-        # fail-closed, never publish unverified transport bytes
+        # shared verdict with the local release path
+        # (tools/ecc/report_check.sh): the patcher must reproduce,
+        # byte-identical, the exact bytes being published — fail-closed
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/release"
           python3 "$GITHUB_WORKSPACE/tools/ecc/ecc_patch_selfbuilt.py" \
             "$OUT/original.bin" "$OUT/rereun.bin" \
-            | tee "$OUT/ecc-rerun.txt"
-          grep -q '^VERIFICATION PASSED$' "$OUT/ecc-rerun.txt"
-          a_sum="$(sha256sum "$OUT/${ASSET}-ecc-patched.bin" | cut -d' ' -f1)"
-          b_sum="$(sha256sum "$OUT/rereun.bin" | cut -d' ' -f1)"
-          [ "$a_sum" = "$b_sum" ] \
-            || { echo "::error::ECC re-run differs from the artifact"; exit 1; }
+            > "$OUT/ecc-rerun.txt"
+          shipped="$(sha256sum "$OUT/${ASSET}-ecc-patched.bin" \
+            | cut -d' ' -f1)"
+          if ! bash "$GITHUB_WORKSPACE/tools/ecc/report_check.sh" \
+               "$OUT/ecc-rerun.txt" "$shipped" "$OUT/rereun.bin"; then
+            cat "$OUT/ecc-rerun.txt"
+            echo "::error::artifact re-verification failed"
+            exit 1
+          fi
           echo "artifact re-verified: patcher(original) == shipped bytes"
 
       - name: "create (or verify) the release"
