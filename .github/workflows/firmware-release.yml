@@ -3,20 +3,26 @@ name: firmware-release
 # Build + ECC patch + DRAFT release from the pinned tree state in build/.
 # Reproduces in CI the exact local build tree (AGENTS.md rule: OpenWrt
 # main + exactly two local commits): base commit (build/openwrt-base),
-# the two patches (build/patches/), the pinned packages feed
+# the two local patches (build/patches/), the pinned packages feed
 # (build/openwrt-feeds) and the config fragment (build/config-ra74).
 # The manifest is kept in sync with ~/Projects/openwrt by `just check`
 # (tools/checks/build-manifest-check.sh).
 #
-# The created release is a DRAFT: it only becomes real after the image is
-# flashed and firmware-upgrade.md §4-§6b pass, then published with
-#   gh release edit <tag> --draft=false
-# Releases are immutable (docs/release-policy.md): the run fails fast if
-# the tag already exists.
-#
-# Cost: ~1.5-2.5 h on the 4-vCPU runner with a cold cache; ~30-60 min
-# with a warm toolchain cache (same base+patches). Free/unlimited minutes
-# on a public repo; on a private repo it burns the monthly quota.
+# MODULAR BY DESIGN: two jobs.
+#   build   — the expensive part (measured: ~54 min cold, ~20-40 min
+#             cached). Publishes its outputs as a run artifact + cache.
+#             Never depends on GitHub release state.
+#   release — cheap (~1 min): turns the artifact into a PUBLISHED
+#             release. `needs: build`, so a release hiccup cannot fail
+#             a green build; `gh run rerun <id> --failed` then recovers
+#             in minutes WITHOUT rebuilding. The job is idempotent: a
+#             half-created release from a previous attempt is verified,
+#             not re-created.
+# The release is published directly — its purpose is download-and-flash
+# (release-policy.md). If a flash of this image fails or is rolled back,
+# delete the release: it must not outlive an image that never ran on
+# the device. Releases are immutable: the build fails fast if the tag
+# already exists.
 
 on:
   workflow_dispatch:
@@ -42,30 +48,35 @@ on:
         required: false
         default: false
 
-permissions:
-  contents: write
-
 concurrency:
   group: firmware-release
   cancel-in-progress: false
 
 jobs:
   build:
-    name: "build + ECC patch + draft release"
+    name: "build + ECC patch (artifact)"
     runs-on: ubuntu-latest
     timeout-minutes: 330
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      asset: ${{ steps.resolve.outputs.asset }}
+      artifact: ${{ steps.resolve.outputs.artifact }}
     env:
       OPENWRT_DIR: /mnt/openwrt
     steps:
       - name: "checkout repo"
         # actions pinned by commit SHA (gh-actions-conventions rule 1);
-        # no step uses the checkout's git credentials (releases go through
-        # gh + GH_TOKEN), so nothing persists (zizmor artipacked)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        # nothing here uses the checkout's git credentials (releases go
+        # through gh + GH_TOKEN in the release job)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        # pinned v4
         with:
           persist-credentials: false
 
       - name: "resolve the pinned tree state (fail fast on existing tag)"
+        id: resolve
         env:
           IN_BASE_REV: ${{ inputs.base_rev }}
           IN_TAG: ${{ inputs.tag }}
@@ -78,6 +89,7 @@ jobs:
           TAG="${IN_TAG:-openwrt-r0-$SHORT_REV}"
           ASSET="openwrt-qualcommax-ipq50xx"
           ASSET="${ASSET}-xiaomi_redmi-ax5400-squashfs-sysupgrade"
+          ARTIFACT="firmware-r0-$SHORT_REV"
           MANIFEST_HASH="$(cat build/openwrt-base build/config-ra74 \
             build/patches/*.patch | sha256sum | cut -c1-16)"
           {
@@ -87,6 +99,9 @@ jobs:
             echo "ASSET=$ASSET"
             echo "MANIFEST_HASH=$MANIFEST_HASH"
           } >> "$GITHUB_ENV"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "asset=$ASSET" >> "$GITHUB_OUTPUT"
+          echo "artifact=$ARTIFACT" >> "$GITHUB_OUTPUT"
           echo "base: $BASE_REV  tag: $TAG  (dry_run=$IN_DRY_RUN)"
           df -h / /mnt || true
           if [ "$IN_DRY_RUN" != "true" ] \
@@ -116,7 +131,7 @@ jobs:
         # base rev means different toolchain inputs — a miss must trigger a
         # full rebuild, never a stale-toolchain build.
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
-        # pinned v4 (gh-actions-conventions rule 1)
+        # pinned v4
         with:
           path: |
             /mnt/openwrt/dl
@@ -231,12 +246,12 @@ jobs:
           )"
           extra="$IN_EXTRA_NOTES"
           cat > "$OUT/notes.md" <<EOF
-          # OpenWrt r0-$SHORT_REV — DRAFT (CI build, NOT yet flashed)
+          # OpenWrt r0-$SHORT_REV — CI build, ready to download and flash
 
-          **Built by GitHub Actions from the pinned tree state (\`build/\`).
-          Nothing here has touched the device: publish only after
-          firmware-upgrade.md §4-§6b pass, with**
-          \`gh release edit $TAG --draft=false\`
+          Built by GitHub Actions from the pinned tree state (\`build/\`) —
+          the same tree the local runbook builds. ECC-patched and
+          structurally verified (see below). Flash per
+          firmware-upgrade.md §4-§6b (\`just flash\`).
 
           Built from OpenWrt main \`$BASE_REV\` plus the pinned local
           patches:
@@ -251,15 +266,18 @@ jobs:
 
           sha256 (\`${ASSET}-ecc-patched.bin\`): \`$SUM\`
 
+          Build provenance: run
+          \`$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\`
+          (the release job re-verified the artifact: the ECC patcher
+          reproduces the shipped bytes exactly).
+
           Flash checklist (owner):
           1. Download the asset, verify the sha256 above.
           2. \`mkdir -p firmware/<date> && cp <asset>
           firmware/<date>/patched.bin\`, then
           \`just flash firmware/<date>/patched.bin\` (§4).
           3. §5 health checks + §6b restore runbook.
-          4. \`gh release edit $TAG --draft=false\` — this then becomes
-          the last-known-good release.
-          5. Flash failed or rolled back? \`gh release delete $TAG\` —
+          4. Flash failed or rolled back? \`gh release delete $TAG\` —
           no release for an image that never ran on the device.
           ${extra:+
           ---
@@ -269,7 +287,9 @@ jobs:
           sed -i 's/^          //' "$OUT/notes.md"
           cat "$OUT/notes.md"
 
-      - name: "upload the build outputs as run artifact (backup)"
+      - name: "upload the build outputs as run artifact"
+        # the hand-off to the release job (and the fallback if the
+        # release job fails: rerun it, do not rebuild)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         # pinned v4
         with:
@@ -279,9 +299,8 @@ jobs:
           if-no-files-found: error
 
       - name: "save the toolchain + downloads cache"
-        # before the release step on purpose: the build outputs (cache +
-        # artifact) must survive a release-creation hiccup — the third run
-        # lost the cache by failing AFTER the build
+        # before the release job on purpose: build outputs (cache +
+        # artifact) must never depend on release-creation success
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         # pinned v4
         with:
@@ -291,27 +310,81 @@ jobs:
             /mnt/openwrt/build_dir/toolchain-*
           key: ot-${{ env.BASE_REV }}-${{ env.MANIFEST_HASH }}
 
-      - name: "create the DRAFT release"
-        if: ${{ inputs.dry_run != true }}
+  release:
+    name: "publish release from the artifact"
+    needs: build
+    if: ${{ inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+      ASSET: ${{ needs.build.outputs.asset }}
+      ARTIFACT: ${{ needs.build.outputs.artifact }}
+    steps:
+      - name: "checkout repo (the ECC verifier only)"
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ecc
+
+      - name: "download the build artifact"
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        # pinned v4
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: ${{ runner.temp }}/release
+
+      - name: "re-verify the artifact (deterministic ECC re-run)"
+        # same gate as the local tools/release.sh: the patcher must
+        # reproduce, byte-identical, the exact bytes being published —
+        # fail-closed, never publish unverified transport bytes
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/release"
+          python3 "$GITHUB_WORKSPACE/tools/ecc/ecc_patch_selfbuilt.py" \
+            "$OUT/original.bin" "$OUT/rereun.bin" \
+            | tee "$OUT/ecc-rerun.txt"
+          grep -q '^VERIFICATION PASSED$' "$OUT/ecc-rerun.txt"
+          a_sum="$(sha256sum "$OUT/${ASSET}-ecc-patched.bin" | cut -d' ' -f1)"
+          b_sum="$(sha256sum "$OUT/rereun.bin" | cut -d' ' -f1)"
+          [ "$a_sum" = "$b_sum" ] \
+            || { echo "::error::ECC re-run differs from the artifact"; exit 1; }
+          echo "artifact re-verified: patcher(original) == shipped bytes"
+
+      - name: "create (or verify) the release"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/release"
-          gh release create "$TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_REF_NAME" \
-            --draft \
-            --title "OpenWrt r0-$SHORT_REV (ECC-patched, CI draft)" \
-            --notes-file "$OUT/notes.md" \
-            "$OUT/${ASSET}-ecc-patched.bin"
-          # verify-after-publish: the create exit code is not the end
+          SUM="$(sha256sum "$OUT/${ASSET}-ecc-patched.bin" | cut -d' ' -f1)"
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+               --json isDraft,assets > "$OUT/created.json" 2>/dev/null; then
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_REF_NAME" \
+              --title "OpenWrt ${TAG#openwrt-} (ECC-patched)" \
+              --notes-file "$OUT/notes.md" \
+              "$OUT/${ASSET}-ecc-patched.bin"
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --json isDraft,assets > "$OUT/created.json"
+          else
+            echo "release $TAG already exists — verifying it matches"
+            echo "this build instead of re-creating (immutable policy)"
+          fi
+          # verify-after-publish: the exit code is not the end
           # (release skill, dev-discipline)
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --json isDraft,assets > "$OUT/created.json"
-          grep -q '"isDraft":true' "$OUT/created.json" \
-            || { echo "::error::release $TAG is not a draft"; exit 1; }
+          grep -q '"isDraft":false' "$OUT/created.json" \
+            || { echo "::error::release $TAG is not published"; exit 1; }
           n_assets="$(grep -c '"name":' "$OUT/created.json" || true)"
           [ "$n_assets" = 1 ] \
             || { echo "::error::expected 1 asset, got $n_assets"; exit 1; }
-          echo "draft release $TAG verified (1 asset)"
+          grep -q "\"sha256:$SUM\"" "$OUT/created.json" \
+            || {
+              echo "::error::asset digest does not match this build"
+              echo "(expected sha256:$SUM)"
+              exit 1
+            }
+          echo "release $TAG published and verified (1 asset, digest ok)"

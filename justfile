@@ -21,6 +21,7 @@ check:
     bash tools/checks/links-check.sh
     bash tools/checks/docs-coverage.sh
     bash tools/checks/build-manifest-check.sh
+    bash tools/checks/shell-syntax.sh
 
 # Build (or rebuild) the tooling image from the Containerfile. Also does
 # the one-time host setup (git hooks path, model pattern) — idempotent.
