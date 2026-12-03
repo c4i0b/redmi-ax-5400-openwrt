@@ -113,7 +113,8 @@ when the ECC patch is eventually dropped.
 ## CI build path (GitHub Actions, `.github/workflows/firmware-release.yml`)
 
 The workflow reproduces the EXACT local tree state in CI and posts a
-**draft** release; `build/` is the manifest of that tree state:
+**published, download-and-flash** release; `build/` is the manifest
+of that tree state:
 
 - `build/openwrt-base` — the pinned OpenWrt main commit
 - `build/patches/` — format-patch exports of the two local commits
@@ -129,17 +130,18 @@ Sequence for an upgrade via CI (replaces §2–§3 of the runbook, §4–§6b
 stay local and unchanged):
 
 1. fill the decision matrix; run the workflow (Actions → firmware-release)
-   — on a private repo it burns ~120–150 min of the monthly Actions
+   — on a private repo it burns ~55 min of the monthly Actions
    quota, on a public repo it is free/unlimited;
-2. it builds, ECC-patches, verifies structurally and creates the DRAFT
-   release (asset + sha256 + DTB values in the notes); the build is also
-   a run artifact as backup;
+2. it builds, ECC-patches, verifies structurally and PUBLISHES the
+   release (asset + sha256 + DTB values in the notes); the build is
+   also a run artifact as backup; two jobs: the build never fails
+   because of a release hiccup, and `gh run rerun <id> --failed`
+   recovers the cheap release job in minutes without rebuilding;
 3. owner downloads the asset, verifies the sha256, flashes
    (`firmware/<date>/patched.bin`, `just flash`), §5 + §6b;
-4. publish: `gh release edit <tag> --draft=false` — only NOW is it a
-   release (an image that never ran on the device gets deleted, not
-   published);
-5. flash failed: `gh release delete <tag>`.
+4. the release then IS the last-known-good anchor (it stays Latest);
+5. flash failed or rolled back: `gh release delete <tag>` — a release
+   must not outlive an image that never ran on the device.
 
 Timing (4-vCPU runner): first run at a new base ~1.5–2.5 h (toolchain
 from scratch); same base+patches again ~30–60 min (toolchain + dl/

@@ -122,7 +122,8 @@ just release firmware/<date>/patched.bin
 immutable tag) and assembles the notes — runbook and template in
 `docs/release-policy.md`. Notes record the sha256 and the state of both
 workarounds (applied/dropped, with reasons). §2–§3 can alternatively run
-in CI (the draft-release workflow, `release-policy.md` "CI build path")
+in CI (the firmware-release workflow, `release-policy.md` "CI build
+path")
 — §4–§6b are always local.
 
 Before starting any of this: `backups/` exists and is intact — together
