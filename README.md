@@ -82,10 +82,22 @@ verified with `MANIFEST.sha256`. The dump contains sensitive device
 data (WiFi calibration in `0ART` and the Xiaomi cloud token in
 `bdata`): never publish it.
 
-## Firmware upgrade
+## Flash
 
-Use only the procedure in `docs/firmware-upgrade.md`. Do not use the LuCI
-flash dialog or attended sysupgrade.
+Download the `*-ecc-patched.bin` asset from the
+[`openwrt` release](https://github.com/c4i0b/redmi-ax-5400-openwrt/releases/tag/openwrt),
+verify its sha256 against the release notes, save it as
+`firmware/<date>/patched.bin`, then run
+`just flash firmware/<date>/patched.bin`.
+After boot, follow `docs/firmware-upgrade.md` §5 and
+`docs/post-flash-restore.md`. Never use LuCI flash or attended sysupgrade.
+
+## Returning to stock
+
+For the original Xiaomi firmware, use the
+[`stock` release](https://github.com/c4i0b/redmi-ax-5400-openwrt/releases/tag/stock)
+and `docs/flash-procedure.md` "Returning to stock". The stock dump in
+`backups/` is local only and must never be published.
 
 ## Emergency recovery
 

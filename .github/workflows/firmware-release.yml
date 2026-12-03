@@ -1,6 +1,6 @@
 name: firmware-release
 
-# Build + ECC patch + DRAFT release from the pinned tree state in build/.
+# Build + ECC patch + PUBLISHED release from the pinned tree state in build/.
 # Reproduces in CI the exact local build tree (AGENTS.md rule: OpenWrt
 # main + exactly two local commits): base commit (build/openwrt-base),
 # the two local patches (build/patches/), the pinned packages feed
@@ -16,13 +16,10 @@ name: firmware-release
 #             release. `needs: build`, so a release hiccup cannot fail
 #             a green build; `gh run rerun <id> --failed` then recovers
 #             in minutes WITHOUT rebuilding. The job is idempotent: a
-#             half-created release from a previous attempt is verified,
-#             not re-created.
-# The release is published directly — its purpose is download-and-flash
-# (release-policy.md). If a flash of this image fails or is rolled back,
-# delete the release: it must not outlive an image that never ran on
-# the device. Releases are immutable: the build fails fast if the tag
-# already exists.
+#             rerun verifies or updates the single generic release.
+# The release is published directly at the generic `openwrt` tag
+# (release-policy.md): if it already exists it is UPDATED in place with
+# the newly verified asset, so the tag is always the current build.
 
 on:
   workflow_dispatch:
@@ -33,7 +30,7 @@ on:
         required: false
         default: ""
       tag:
-        description: "Release tag (default: openwrt-r0-<short base rev>)"
+        description: "Release tag (default: openwrt)"
         type: string
         required: false
         default: ""
@@ -43,7 +40,7 @@ on:
         required: false
         default: ""
       dry_run:
-        description: "Build + verify only, skip the draft release"
+        description: "Build + verify only, skip publishing the release"
         type: boolean
         required: false
         default: false
@@ -61,6 +58,7 @@ jobs:
       contents: read
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
+      title: ${{ steps.resolve.outputs.title }}
       asset: ${{ steps.resolve.outputs.asset }}
       artifact: ${{ steps.resolve.outputs.artifact }}
     env:
@@ -75,18 +73,19 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: "resolve the pinned tree state (fail fast on existing tag)"
+      - name: "resolve the pinned tree state"
         id: resolve
         env:
           IN_BASE_REV: ${{ inputs.base_rev }}
           IN_TAG: ${{ inputs.tag }}
           IN_DRY_RUN: ${{ inputs.dry_run }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           BASE_REV="${IN_BASE_REV:-$(cat build/openwrt-base)}"
           SHORT_REV="$(printf '%s' "$BASE_REV" | cut -c1-7)"
-          TAG="${IN_TAG:-openwrt-r0-$SHORT_REV}"
+          REV="r0-$SHORT_REV"
+          TAG="${IN_TAG:-openwrt}"
+          TITLE="OpenWrt $REV (ECC-patched)"
           ASSET="openwrt-qualcommax-ipq50xx"
           ASSET="${ASSET}-xiaomi_redmi-ax5400-squashfs-sysupgrade"
           ARTIFACT="firmware-r0-$SHORT_REV"
@@ -95,24 +94,18 @@ jobs:
           {
             echo "BASE_REV=$BASE_REV"
             echo "SHORT_REV=$SHORT_REV"
+            echo "REV=$REV"
             echo "TAG=$TAG"
+            echo "TITLE=$TITLE"
             echo "ASSET=$ASSET"
             echo "MANIFEST_HASH=$MANIFEST_HASH"
           } >> "$GITHUB_ENV"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
           echo "asset=$ASSET" >> "$GITHUB_OUTPUT"
           echo "artifact=$ARTIFACT" >> "$GITHUB_OUTPUT"
-          echo "base: $BASE_REV  tag: $TAG  (dry_run=$IN_DRY_RUN)"
+          echo "base: $BASE_REV  rev: $REV  tag: $TAG  (dry_run=$IN_DRY_RUN)"
           df -h / /mnt || true
-          if [ "$IN_DRY_RUN" != "true" ] \
-             && gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
-                >/dev/null 2>&1; then
-            echo "::error::release $TAG already exists —"
-            echo "releases are immutable (release-policy.md)."
-            echo "Re-flashing the same rev reuses the existing release;"
-            echo "delete an aborted draft first if that is what this is."
-            exit 1
-          fi
 
       - name: "install build prerequisites (mirrors the Containerfile)"
         # Keep this list in sync with the Containerfile apt set — two lists
@@ -273,14 +266,15 @@ jobs:
       contents: write
     env:
       TAG: ${{ needs.build.outputs.tag }}
+      TITLE: ${{ needs.build.outputs.title }}
       ASSET: ${{ needs.build.outputs.asset }}
       ARTIFACT: ${{ needs.build.outputs.artifact }}
     steps:
-      - name: "checkout repo (the ECC verifier only)"
+      - name: "checkout repo (verifier + publisher)"
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-          sparse-checkout: tools/ecc
+          sparse-checkout: tools
 
       - name: "download the build artifact"
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -309,38 +303,14 @@ jobs:
           fi
           echo "artifact re-verified: patcher(original) == shipped bytes"
 
-      - name: "create (or verify) the release"
+      - name: "publish the release (create or update)"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TARGET: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/release"
-          SUM="$(sha256sum "$OUT/${ASSET}-ecc-patched.bin" | cut -d' ' -f1)"
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
-               --json isDraft,assets > "$OUT/created.json" 2>/dev/null; then
-            gh release create "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_REF_NAME" \
-              --title "OpenWrt ${TAG#openwrt-} (ECC-patched)" \
-              --notes-file "$OUT/notes.md" \
-              "$OUT/${ASSET}-ecc-patched.bin"
-            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
-              --json isDraft,assets > "$OUT/created.json"
-          else
-            echo "release $TAG already exists — verifying it matches"
-            echo "this build instead of re-creating (immutable policy)"
-          fi
-          # verify-after-publish: the exit code is not the end
-          # (release skill, dev-discipline)
-          grep -q '"isDraft":false' "$OUT/created.json" \
-            || { echo "::error::release $TAG is not published"; exit 1; }
-          n_assets="$(grep -c '"name":' "$OUT/created.json" || true)"
-          [ "$n_assets" = 1 ] \
-            || { echo "::error::expected 1 asset, got $n_assets"; exit 1; }
-          grep -q "\"sha256:$SUM\"" "$OUT/created.json" \
-            || {
-              echo "::error::asset digest does not match this build"
-              echo "(expected sha256:$SUM)"
-              exit 1
-            }
-          echo "release $TAG published and verified (1 asset, digest ok)"
+          bash "$GITHUB_WORKSPACE/tools/publish-release.sh" \
+            "$TAG" "$TITLE" "$OUT/notes.md" \
+            "$OUT/${ASSET}-ecc-patched.bin"

@@ -78,7 +78,7 @@ on the stock image).
 
 - ROM 1.0.63 (same as the pre-flash unit): `miwifi_ra74_firmware_
   7937d_1.0.63.bin`, MD5 `9e219468394bcaf3ab5677b99697937d` — archived
-  as the `stock-rom-1.0.63` release (origin: official download page
+  as the `stock` release (origin: official download page
   miwifi.com/miwifi_download.html / CDN
   `cdn.cnbj1.fds.api.mi-img.com/xiaoqiang/rom/ra74/...`; mirrors:
   miuirom.org, mirom.ezbox.idv.tw).
