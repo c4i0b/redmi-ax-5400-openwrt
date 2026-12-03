@@ -100,8 +100,6 @@ tree. The OpenWrt base commit, patch files, feed repository and feed
 commit are hyperlinks.
 
 ```markdown
-# OpenWrt <rev>
-
 | Field | Value |
 | --- | --- |
 | Tag | `openwrt` |
