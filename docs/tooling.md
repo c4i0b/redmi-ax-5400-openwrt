@@ -34,6 +34,9 @@ repo's migration): `references/host-network.md` and
 - `justfile` — the dispatcher. Durable state lives in the bind mounts
   (the openwrt tree keeps `dl/` and `build_dir/` for incremental builds);
   everything else is ephemeral.
+- `tools/publish-release.sh` — shared GitHub Release create/update/verify
+  logic, used by both `tools/release.sh` and the CI workflow at the
+  generic `openwrt`/`stock` tags.
 
 ## Commands
 

@@ -79,10 +79,10 @@ flash image:
     fi
     ssh -o BatchMode=yes {{ router }} 'sysupgrade -F /tmp/fw.bin'
 
-# Archive the flashed image as the openwrt-<rev> release
+# Publish the flashed image to the generic openwrt release
 # (release-policy.md, firmware-upgrade.md §7). Host-side (gh + ssh are
 # credentials): gates router health, re-verifies the ECC patch, composes
-# the notes, calls gh.
+# the notes, then calls the shared publish script.
 release image *args:
     bash tools/release.sh "{{ image }}" {{ args }}
 

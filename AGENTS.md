@@ -69,9 +69,9 @@ Hardware facts live in the README. TODOs live in the README.
 
 ## Release policy (backup of binaries)
 
-Binaries never go into git, but every firmware version that runs (or ran)
-on the device is archived in a GitHub Release (visibility criterion
-below), so a dead PC never strands the device. Full runbook — taxonomy, per-upgrade decision
+Binaries never go into git, but the current firmware image and the stock
+ROM are archived in GitHub Releases (visibility criterion below), so a
+dead PC never strands the device. Full runbook — taxonomy, per-upgrade decision
 matrix (ECC patch and WAN fix: check upstream, keep or drop), release
 creation commands and notes template — lives in **`docs/release-policy.md`**.
 Summary:
@@ -82,23 +82,24 @@ Summary:
   device-unique slices (bdata/0ART) exist nowhere else. Local copies:
   `backups/` + `dist/` (sha256 in `MANIFEST.sha256`). Never publish it,
   never re-dump.
-- `stock-rom-<version>` — the official Xiaomi ROM, vanilla (exists:
-  `stock-rom-1.0.63`). No device-unique data; fine at any visibility.
-- `openwrt-<rev>` — created after every **successful** firmware upgrade,
-  by step 7 of `firmware-upgrade.md`: the exact image flashed, sha256 +
-  workaround status (applied/dropped and why) in the notes. `just
-  release` automates it (gated).
+- `stock` — the archived official Xiaomi ROM, vanilla (current version
+  and MD5 in the notes). No device-unique data; fine at any visibility.
+  Mutable: replaced when the ROM version changes.
+- `openwrt` — the current firmware image, updated after every
+  **successful** upgrade or CI build: revision, sha256 and workaround
+  status (applied/dropped and why) in the notes. `just release` and the
+  CI workflow update it in place via `tools/publish-release.sh`.
 - Visibility: any release is publishable as long as no asset carries
   device-identifying or credential data (criterion re-checked at every
-  release; 2026-12-02 audit: all three current releases are clean —
-  `stock-rom-1.0.63`, `openwrt-r0-eb9e414`; `wan-fix-2026-12-01` was
-  deleted the same day — milestone changelogs stay derivable from git
-  history). The
+  release; current releases `stock` and `openwrt` are clean —
+  `wan-fix-2026-12-01` was deleted 2026-12-02, milestone changelogs
+  stay derivable from git history). The
   stock dump is NEVER published at any visibility: it stays local
   (`backups/` + `dist/`).
 - Rationale: workarounds (ECC patch, WAN PHY fix) are re-evaluated at
   each upgrade, but while the bugs persist the images themselves are
-  device-specific artifacts — keep the last known good one downloadable.
+  device-specific artifacts — keep the last known good one downloadable
+  under the stable `openwrt` tag.
 
 ## Environment gotchas (host PC)
 
