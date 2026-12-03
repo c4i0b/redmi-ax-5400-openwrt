@@ -35,8 +35,10 @@ repo's migration): `references/host-network.md` and
   (the openwrt tree keeps `dl/` and `build_dir/` for incremental builds);
   everything else is ephemeral.
 - `tools/publish-release.sh` — shared GitHub Release create/update/verify
-  logic, used by both `tools/release.sh` and the CI workflow at the
-  generic `openwrt`/`stock` tags.
+  logic, used by `tools/release.sh`, the stock ROM runbook and the CI
+  workflow at the generic `openwrt`/`stock` tags.
+- `tools/notes.sh` — shared release-notes generator (`ci`, `device`,
+  `stock`); tree provenance comes from `build/`, never transcribed.
 
 ## Commands
 
