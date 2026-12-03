@@ -94,8 +94,6 @@ feed_rows="$(
 case "$mode" in
   ci)
     cat <<EOF
-# OpenWrt $rev
-
 Built by GitHub Actions from the pinned \`build/\` tree state. ECC patched and structurally verified. Flash procedure: \`docs/firmware-upgrade.md\` §4 to §6b (\`just flash\`).
 
 | Field | Value |
@@ -142,8 +140,6 @@ EOF
     ;;
   device|flashed)
     cat <<EOF
-# OpenWrt $rev
-
 | Field | Value |
 | --- | --- |
 | Tag | \`$tag\` |
