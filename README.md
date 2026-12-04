@@ -30,9 +30,9 @@ just board            # router state snapshot
 ```
 
 The build tree lives at `~/Projects/openwrt` (outside this repo): main
-with exactly two local commits (the at803x backport and the ipq50xx
-config fix). Verify with `just tree-check`; never `git pull`/`reset` it
-(AGENTS.md). Firmware upgrades follow
+pinned in `build/openwrt-base` plus the commits exported in
+`build/patches/`. Verify with `just tree-check`; never
+`git pull`/`reset` it (AGENTS.md). Firmware upgrades follow
 [docs/firmware-upgrade.md](docs/firmware-upgrade.md) only.
 
 ## Hardware (static facts)
@@ -52,6 +52,11 @@ config fix). Verify with `just tree-check`; never `git pull`/`reset` it
   when healthy
 - Resources: 461 MB RAM (≈200 used at idle); SQM `cake` shaping above
   ~300-400 Mbps becomes CPU-bound (dual-core)
+- Ethernet: WAN jack → QCA8337 port1/PHY0 → port5/PHY4 → IPQ5018 GE PHY →
+  eth0; LAN jacks → QCA8337 ports 2–4 → port6/SGMII → eth1
+- MDIO topology (for `mdio-tools` debugging): `90000.mdio-1:11` qca8k
+  switch, `:00..04` QCA8337 internal PHYs (`:04` = CPU-link side),
+  `88000.mdio-1:07` IPQ5018 GE PHY
 - Partitions (OpenWrt view): mtd18 `ubi_kernel` (0x00A80000, 36 MB) ·
   mtd19 `rootfs` (0x02E80000, 81 MB) · mtd13 `art` (read-only calibration,
   never touch)
@@ -60,15 +65,21 @@ The running firmware revision is on the router (`ubus call system board`),
 never transcribed here. Release tags are generic and mutable, see
 [docs/release-policy.md](docs/release-policy.md).
 
+## TODOs
+
+- Decide SQM vs flow offloading on WAN: SQM `cake` caps at ~85-90% of
+  the measured speed and requires disabling flow offloading, which
+  measured ~640-720 Mbps sustained vs ~410-480 without. Latency vs raw
+  speed is an owner decision (`docs/post-flash-restore.md` step 3).
+
 ## Versioned content
 
 - `AGENTS.md`: instructions for AI agents working on this repo
-- `docs/`: procedures, ESMT ECC bug analysis, WAN PHY bug, ISP ONU
-  reference (`isp-router.md`)
+- `docs/`: procedures, ESMT ECC bug analysis, ISP ONU reference
+  (`isp-router.md`)
 - `tools/ecc/`: image patchers (`_fitpatch.py` and `_ubipatch.py`)
 - `tools/`: other scripts used on the router (LED, WiFi, apk proxy)
-- `logs/`: device info captured from stock firmware (curated text) and
-  test evidence
+- `logs/`: device info captured from stock firmware (curated text)
 - `MANIFEST.sha256`: hashes of the NAND dump and patched images
 
 ## Content outside git
@@ -82,13 +93,13 @@ stock ROM live in the
 [openwrt release](https://github.com/c4i0b/redmi-ax-5400-openwrt/releases/tag/openwrt)
 and [stock release](https://github.com/c4i0b/redmi-ax-5400-openwrt/releases/tag/stock)
 (see [docs/release-policy.md](docs/release-policy.md)). The stock dump is
-local only since 2026-12-02: its release was deleted and the ROM is
+local only (never published: it contains `bdata`/`0ART`), and the ROM is
 re-obtainable from the web
-([docs/flash-procedure.md](docs/flash-procedure.md) "Returning to stock").
-`MANIFEST.sha256` covers the dump; each release asset carries its own
-sha256 in the notes. The dump contains sensitive device data (WiFi
-calibration in `0ART` and the Xiaomi cloud token in `bdata`): never
-publish it.
+([docs/flash-procedure.md](docs/flash-procedure.md) "Returning to
+stock"). `MANIFEST.sha256` covers the dump and the local images; each
+release asset carries its own sha256 in the notes. The dump contains
+sensitive device data (WiFi calibration in `0ART` and the Xiaomi cloud
+token in `bdata`): never publish it.
 
 ## Flash
 
@@ -97,8 +108,9 @@ publish it.
 2. Verify its sha256 against the release notes.
 3. Save it as `firmware/<date>/patched.bin`.
 4. Run `just flash firmware/<date>/patched.bin`.
-5. After boot, follow [docs/firmware-upgrade.md](docs/firmware-upgrade.md)
-   and [docs/post-flash-restore.md](docs/post-flash-restore.md).
+5. After boot, run the §5 checks in
+   [docs/firmware-upgrade.md](docs/firmware-upgrade.md) and follow
+   [docs/post-flash-restore.md](docs/post-flash-restore.md).
 
 Never use the LuCI flash dialog or attended sysupgrade.
 

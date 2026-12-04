@@ -26,7 +26,9 @@
 #   --ecc-bug-status TEXT #26663 status for the notes — CHECK the release-
 #                         policy.md decision matrix BEFORE running;
 #                         default assumes it is still open
-#   --wan-bug-status TEXT PR #25225 status for the notes (default: open)
+#   --wan-bug-status TEXT PR #25225 status for the notes — CHECK the release-
+#                         policy.md decision matrix BEFORE running;
+#                         default assumes it is fixed upstream
 #   --notes-file FILE     markdown appended to the generated notes
 #   --dry-run             do everything except the gh release create
 set -euo pipefail
@@ -39,7 +41,7 @@ die() { echo "refusing: $*" >&2; exit 1; }
 
 image="" tag="" asset="" notes_extra="" dry=0
 ecc_status="open. Image must stay ECC patched"
-wan_status="not merged. Backport carried in the build tree"
+wan_status="fixed upstream (kernel 6.18.65+). No local backport"
 while [ $# -gt 0 ]; do
   case "$1" in
     --tag)             tag="${2:?}"; shift 2 ;;

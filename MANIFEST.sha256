@@ -1,15 +1,38 @@
-# sha256 of backups/ (stock, pre-flash dump) + firmware/ (ECC-patched).
-# 'sha256sum -c' ignores these '#' lines. Validated 2026-11-28:
-#  - dump is STOCK (pre-flash): rootfs/rootfs_1/kernel/ubirootfs/overlay
-#    exist ONLY here now (OpenWrt overwrote them on the device)
-#  - duplicates (write same file to both): 0BOOTCONFIG1, 0QSEE_1,
-#    0DEVCFG_1, 0CDT_1, 0APPSBL_1 (identical to their twin's hash below)
+# sha256 of backups/ (stock, pre-flash NAND dump) + firmware/ (local images).
+# 'sha256sum -c' ignores these '#' lines. Dump validated 2026-11-28:
+#  - STOCK (pre-flash): rootfs/rootfs_1/kernel/ubirootfs/overlay exist ONLY
+#    here now (OpenWrt overwrote them on the device) — return-to-stock path
 #  - blank 0xFF (nothing to lose): 0TRAINING, crash, crashsyslog, rsvd0;
 #    mtd24 data = 0 bytes
-#  - SENSITIVE (never publish these files, local only): bdata (SN,
-#    miot_key), 0ART
+#  - SENSITIVE, never publish: bdata (SN, miot_key), 0ART (calibration)
+# Duplicate slices (0BOOTCONFIG1, 0QSEE_1, 0DEVCFG_1, 0CDT_1, 0APPSBL_1)
+# hash identically to their twin; both files are listed.
 ce39068b5961c74430efab152e921fe350266e7c78e7b6b6606d3604b52045bc  backups/mtd0_0SBL1.bin
-4359a18ec93aa7fc4c34d017e6e34d8091b14d42176e1d52c988b382db139465  backups/mtd10_0APPSBLENV.bin
 11607cfcc54556b8291327d18013c880e4da4676e5dd634d75d1ab2d522524bc  backups/mtd1_0MIBIB.bin
+6a15bd292f617407cbc1487a8f3b2249621a0f11709d1cbba657f907a312ebf0  backups/mtd2_0BOOTCONFIG.bin
+6a15bd292f617407cbc1487a8f3b2249621a0f11709d1cbba657f907a312ebf0  backups/mtd3_0BOOTCONFIG1.bin
+c9a004c9ce4dbf508c4e86fc60e2f0b0f1fcfa0dc06787016a37ffc718c32d0b  backups/mtd4_0QSEE.bin
+c9a004c9ce4dbf508c4e86fc60e2f0b0f1fcfa0dc06787016a37ffc718c32d0b  backups/mtd5_0QSEE1.bin
+fbf3b9ec999d923ad6a12e4cd28c61e918e6f0dc048336df51452fa33978f36d  backups/mtd6_0DEVCFG.bin
+fbf3b9ec999d923ad6a12e4cd28c61e918e6f0dc048336df51452fa33978f36d  backups/mtd7_0DEVCFG1.bin
+08a92d54e4308cdbb98d8526eadae1817685413f152b9851c86eeb8afb4a460b  backups/mtd8_0CDT.bin
+08a92d54e4308cdbb98d8526eadae1817685413f152b9851c86eeb8afb4a460b  backups/mtd9_0CDT1.bin
+4359a18ec93aa7fc4c34d017e6e34d8091b14d42176e1d52c988b382db139465  backups/mtd10_0APPSBLENV.bin
 ebeba46ffdd29b6bd9b274a6c45b41aabe39ce25c7f3ef8fa35f85b297d6f554  backups/mtd11_0APPSBL.bin
 ebeba46ffdd29b6bd9b274a6c45b41aabe39ce25c7f3ef8fa35f85b297d6f554  backups/mtd12_0APPSBL1.bin
+d05e6a69a637a94bb5b87d421befcb4d8bdca38977939392a0222025ce0b76a2  backups/mtd13_0ART.bin
+043e238a765f7cfbc62596a50e53c8ffb6b188a99357b0ebede251725d67589f  backups/mtd14_0TRAINING.bin
+cd7dbf823a4c47d3a117b19e0b6157547b616d036357639e8b524d33759b44a5  backups/mtd15_bdata.bin
+043e238a765f7cfbc62596a50e53c8ffb6b188a99357b0ebede251725d67589f  backups/mtd16_crash.bin
+043e238a765f7cfbc62596a50e53c8ffb6b188a99357b0ebede251725d67589f  backups/mtd17_crashsyslog.bin
+80b82387e78aa49430af3adc3bf62d65a2fdb6dc0d3441b19ed7fe38313c4fa0  backups/mtd18_rootfs.bin
+814e74e4a958c63f22467a6d8bbe23a086b644d0d7c2a6cee36e5c2d8c316a8a  backups/mtd19_rootfs1.bin
+e3fd8406590de1396692fd413ffa144cad7b32721c0cd69acdbf5d0568ba9dc0  backups/mtd20_overlay.bin
+043e238a765f7cfbc62596a50e53c8ffb6b188a99357b0ebede251725d67589f  backups/mtd21_rsvd0.bin
+1906e45c281b74cba066c8b67965d654745ee86ef68279d063121ab4644b3190  backups/mtd22_kernel.bin
+e388adb867a4c289f155193d38584b89cb9dca0fe957de5615c0b432c1cd926d  backups/mtd23_ubirootfs.bin
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  backups/mtd24_data.bin
+2e0bb09b0d0b3655a35f79daa63e31ac787a8108ccdcb0c55545134ed52847f0  firmware/2026-12-04/original.bin
+467c30c659931d46c11c299b4ecf7baa5c9d362ae9eec6939e7f916a09537f2d  firmware/2026-12-04/patched.bin
+b42ad12da271d6ec5dd05b07c8c4f1ba1bbf8f0cb6abcf69546fb190f04285e8  firmware/test-2026-12-01/original.bin
+fd85c57c7f64cd103d6bec66624edaa0d73795e93d5527ea6457927e75fec194  firmware/test-2026-12-01/patched.bin

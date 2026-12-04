@@ -10,10 +10,13 @@ the summary. Run gh host-side (credentials rule of the tooling model:
 
 | Tag | When | Contents | Mutable? |
 | --- | --- | --- | --- |
-| `stock-backup-*` | the pre-flash NAND dump — **release deleted 2026-12-02** (rationale below) | (local copies: `backups/`, `dist/`) | never publish; never re-dump |
+| `stock-backup-*` | the pre-flash NAND dump — never published, local only (rationale below) | (local copies: `backups/`, `dist/`) | never publish; never re-dump |
 | `stock` | always the archived return-to-stock ROM | the official Xiaomi ROM, vanilla (MD5-verified against the published checksum); version and MD5 in the notes | mutable: replaced when the ROM version changes; publishable at any visibility (no device-unique data) |
 | `openwrt` | after every **successful** upgrade (or CI build) | the current firmware image; revision, sha256, patches and workaround state in the notes | mutable: each publication replaces the asset and notes in place |
-| `<name>-YYYY-MM-DD` | OPTIONAL, rare: project milestones (bug fixed/validated, major restructure) — source tag, no assets, changelog as notes. The only one ever created (`wan-fix-2026-12-01`) was deleted 2026-12-02: its changelog lives in git history + upstream links, so the page stays focused on the two recovery families. Re-creatable manually if ever wanted. |
+
+A milestone (bug fixed/validated, major restructure) can be tagged
+`<name>-YYYY-MM-DD` with the changelog as notes and no assets; git history
+is the changelog, so create one only if it is worth a pointer.
 
 Tags stay generic so links never rot. The revision/version lives in the
 release title and notes, never in the tag. `openwrt` is the repository's
@@ -21,32 +24,32 @@ release title and notes, never in the tag. `openwrt` is the repository's
 
 ## Privacy (hard rule)
 
-The repo and ALL releases stay **private** unless every asset is clean:
-no release asset may carry device-identifying or credential data. That
-criterion (not a blanket rule) drove the 2026-12-02 deletion of
-`stock-backup-2026-11-28`: its dump tar contained `bdata` (serial
-number, `miot_key`) and `0ART`, which exist nowhere else — the
-firmware-image releases are clean and stayed. The dump itself is
-NEVER published in any repo that is or becomes public; local copies
-live in `backups/` and `dist/` (sha256 in `MANIFEST.sha256`).
+No release asset may carry device-identifying or credential data; that
+criterion (not a blanket rule) is re-checked at every release. The
+current `stock` and `openwrt` assets are clean. The NAND dump is the
+exception: `bdata` (serial, `miot_key`) and `0ART` exist nowhere else, so
+it is NEVER published and stays local (`backups/` + `dist/`, sha256 in
+`MANIFEST.sha256`).
 
-The dump was declared redundant for the owner's recovery requirement
-("return to stock when wanted"): that needs only the web ROM + the
-device's own untouched bdata/0ART — see `flash-procedure.md`
-"Returning to stock". The deep-catastrophe fallback (bdata/0ART
-corrupted AND this PC dead) was consciously waived; byte-identical
-local copies were verified before deleting the release.
+The dump is not published because return-to-stock needs only the web
+ROM + the device's own untouched `bdata`/`0ART` (`flash-procedure.md`
+"Returning to stock"). The deep-catastrophe fallback (those slices
+corrupted AND this PC dead) was consciously waived.
 
-## Per-upgrade decision matrix (fill this BEFORE creating the release)
+## Per-upgrade decision matrix (fill this BEFORE creating a release)
 
-For each carried workaround, check upstream state and decide. Record the
+For each known driver issue, check upstream state and decide. Record the
 outcome in the release notes — this is what makes a future reader able to
-drop them safely.
+drop a workaround safely. Do this on every manual/local release (and
+before bumping the pinned base) for every workaround still carried: if
+upstream already fixed it, drop the patch and its docs/scripts instead of
+shipping it again. The GitHub Actions workflow does NOT do this check — it
+only builds the pinned `build/` manifest as-is.
 
 | Workaround | Check if fixed | If fixed | If not fixed |
 | --- | --- | --- | --- |
 | ESMT ECC patch (image) | openwrt/openwrt#26663 closed AND DTS derives ECC from OOB size (verify the DTB in the image, `firmware-upgrade.md` §1) | flash the official image unpatched; release notes say "no patch applied, #26663 fixed" | patch with `tools/ecc/_fitpatch.py` (25 bytes, DTB hashes), release the **patched** image |
-| WAN PHY (was: rc.local rebind) | `17baf30a0e64` in the flashed kernel: `eth0` carrier 1 + RX > 0 at first boot with NO fix installed (`wan-phy-bug.md` upgrade criterion) | drop the local backport commit + the `tools/wan/` contingency files + doc sections in the same change; notes say "WAN fix in main" | the image MUST be built with the backport (`firmware-upgrade.md` §2); the v4 scripts are last-resort contingency only |
+| WAN PHY (fixed upstream) | kernel 6.18.65+ (the fix is in the base) AND `eth0` carrier 1 + RX > 0 at first boot with no local patch (`firmware-upgrade.md` §5) | nothing to carry; notes say "WAN fix in main (6.18.65+)" | only if the base predates 6.18.65: carry `17baf30a0e64` again in `build/patches/` |
 
 ## Creating or updating the `openwrt` release (automated)
 
@@ -60,7 +63,7 @@ just release firmware/<date>/patched.bin
 # outcome explicitly, e.g.
 just release firmware/<date>/patched.bin \
   --ecc-bug-status "closed and DTS fixed. Patch dropped" \
-  --wan-bug-status "merged in main (PR #25225)"
+  --wan-bug-status "fixed in main since 6.18.65. Backport dropped"
 ```
 
 `tools/release.sh` (host-side: gh + ssh are credentials, tooling model)
@@ -79,7 +82,7 @@ gates before publishing:
    job's gate);
 5. notes are generated by the shared `tools/notes.sh` (`device` and `ci`
    variants) with the sha256, the DTB reference values from the report,
-   and the bug-status flags (defaults assume both bugs still open — pass
+   and the bug-status flags (defaults: ECC still open, WAN fixed — pass
    the flags when the matrix says otherwise);
 6. publishing is delegated to `tools/publish-release.sh`, shared with
    CI: it creates or updates the release and verifies it is published,
@@ -147,7 +150,8 @@ The workflow reproduces the EXACT local tree state in CI and posts a
 of that tree state:
 
 - `build/openwrt-base` — the pinned OpenWrt main commit
-- `build/patches/` — format-patch exports of the two local commits
+- `build/patches/` — format-patch exports of the local commits (may be
+  empty)
 - `build/openwrt-feeds` — the pinned packages feed commit
 - `build/config-ra74` — the tree's `scripts/diffconfig.sh` fragment
 
@@ -179,42 +183,9 @@ cache). The cache is exact-key only on purpose — a different base is a
 full rebuild, never a stale toolchain.
 
 Manifest bump = the deliberate §2 procedure, mirrored: after re-applying
-the two commits on the new main in `~/Projects/openwrt`, regenerate
-`build/` (base sha, `format-patch`, diffconfig, feed sha) and re-run
-`just check`.
-
-## Creating a milestone release (if ever needed; the only one, 2026-12-01, was deleted 2026-12-02)
-
-At a real project milestone — a bug fixed and validated upstream, a major
-repo restructure — tag the master HEAD and write the changelog as the
-release notes. No binary assets: the tag is the source.
-
-```sh
-# notes: write to a file first (gh --notes-file; avoids shell quoting)
-gh release create "<name>-YYYY-MM-DD" \
-  --repo c4i0b/redmi-ax-5400-openwrt \
-  --target master \
-  --latest=false \
-  --title "<milestone title>" \
-  --notes-file /tmp/<name>-notes.md
-git fetch --tags origin   # gh creates the remote tag only; sync local
-```
-
-Learnings from the first one (`wan-fix-2026-12-01`):
-
-- `--latest=false` matters: the **firmware** release must stay the
-  "Latest" pointer (it is the last-known-good image anchor), a source
-  tag is not.
-- `--notes-file`, never inline `--notes` — multi-line changelogs with
-  links and backticks do not survive shell quoting.
-- `git fetch --tags` afterwards: `gh` creates the tag on the remote only,
-  the local repo stays tagless without it.
-- Notes format = same as firmware releases: what/why prose, highlight
-  bullets, a "Workaround status" line (both bugs), links to the evidence
-  logs at the tag and to any upstream thread.
-- Changelog material: `git log --oneline` since the last milestone + the
-  session's test logs. Do not transcribe state (hashes) — link or
-  describe by rule (AGENTS.md policy).
+the `build/patches/` series on the new main in `~/Projects/openwrt`,
+regenerate `build/` (base sha, `format-patch`, diffconfig, feed sha) and
+re-run `just check`.
 
 ## Local hygiene
 

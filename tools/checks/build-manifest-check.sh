@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Keep the CI build manifest (build/) in sync with the local build tree
-# (AGENTS.md rule: OpenWrt main + exactly two local commits). Any drift
-# fails `just check`. Checks:
-#   1. tree HEAD~2 == build/openwrt-base (the pinned main commit)
+# (AGENTS.md rule: OpenWrt main + the local commits exported in
+# build/patches/, possibly none). Any drift fails `just check`. Checks:
+#   1. tree HEAD~N == build/openwrt-base (the pinned main commit)
 #   2. patch count in build/patches/ == local commit count on the base
 #   3. applying build/patches/ to the base reproduces the tree's diff
 #      exactly (temp git worktree, cleaned up on exit)
@@ -37,8 +37,10 @@ tmp="$(mktemp -d)"
 trap 'git -C "$TREE" worktree remove --force "$tmp/wt" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
 git -C "$TREE" worktree add --detach "$tmp/wt" "$base" >/dev/null 2>&1 \
   || fail "cannot create a temp worktree at $base"
-git -C "$tmp/wt" apply "$REPO"/build/patches/*.patch \
-  || fail "build/patches/ no longer apply to the pinned base"
+if [ "$n_patches" -gt 0 ]; then
+  git -C "$tmp/wt" apply "$REPO"/build/patches/*.patch \
+    || fail "build/patches/ no longer apply to the pinned base"
+fi
 git -C "$tmp/wt" add -A   # new files must appear in the diff too
 if ! diff -q <(git -C "$TREE" diff "$base" HEAD) \
               <(git -C "$tmp/wt" diff --cached) >/dev/null; then

@@ -8,8 +8,7 @@ services:
     # Host network on purpose: the workflow must reach the router on the
     # LAN (192.168.0.1) and bind loopback ports the host also sees (the
     # apk reverse tunnel). Rootless podman "host" mode shares the host
-    # stack without gaining privilege; pasta/slirp NAT does not. This is
-    # why the repo used distrobox before the 2026-12-01 compose migration
+    # stack without gaining privilege; pasta/slirp NAT does not
     # (docs/tooling.md).
     network_mode: host
     environment:

@@ -7,9 +7,8 @@ Performed 2026-11-28. Host OS: Linux PC (`caio`), internet via phone hotspot
 
 - **xmir-patcher** (<https://github.com/openwrt-xiaomi/xmir-patcher>):
   exploits stock firmware web API to enable SSH. Run it inside the repo's
-  distrobox box (`docs/tooling.md`: `ssh2-python` builds on Python 3.13
-  there; host Python is too new). The container shares the host network
-  namespace.
+  tooling container (`just shell`; `ssh2-python` is baked in, host Python
+  is too new). The container shares the host network namespace.
 - **ECC patchers**: see `esmt-ecc-bug.md` — mandatory for this NAND.
 
 ## Steps (condensed)
@@ -61,7 +60,7 @@ Performed 2026-11-28. Host OS: Linux PC (`caio`), internet via phone hotspot
   ```
 
   0x44000000 is the load address; image size is the byte count tftpboot
-  reports (0xF80000 at the time of the original recovery).
+  reports.
 - The initramfs must be ECC-patched first (`esmt-ecc-bug.md`): a boot
   loop after this means a wrong patch.
 - From the booted initramfs, redo the permanent install (steps above).
@@ -108,9 +107,9 @@ option 4). Consequences, verified byte-level (see `MANIFEST.sha256`):
 - Privacy: `bdata` holds SN, `miot_key` (Xiaomi cloud pairing token) and
   stock SSIDs; `0ART` holds per-device radio calibration. Irreplaceable,
   but this means the dump must never be made public.
-- `firmware/` images are OpenWrt *snapshots* — upstream snapshot builds
-  are pruned over time, so the exact booted images are not guaranteed
-  re-downloadable. Keep them with the dump.
+- `firmware/` holds the ECC-patched images (gitignored). The current one
+  is archived in the `openwrt` release; keep the local copy only while it
+  is the running image (`release-policy.md` "Local hygiene").
 
 ## Host-side helpers used during the flash
 

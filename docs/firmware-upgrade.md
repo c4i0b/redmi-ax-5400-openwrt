@@ -3,59 +3,56 @@
 The only safe upgrade path for this device. Not `luci-app-attendedsysupgrade`,
 not LuCI's flash dialog, not plain `sysupgrade` with a downloaded image: all
 of those brick this router (`esmt-ecc-bug.md` explains why). Every image
-must satisfy BOTH:
+must be ECC-patched while openwrt/openwrt#26663 is open (§1).
 
-1. **ESMT ECC patch** — while openwrt/openwrt#26663 is open (§1).
-2. **The at803x probe-fix backport** (`17baf30a0e64`) — until it lands in
-   OpenWrt main, a downloaded snapshot brings the WAN CPU-link bug back
-   (`wan-phy-bug.md`, "Firmware upgrade criterion"). Upgrades therefore
-   BUILD the image from our own tree.
+The WAN CPU-link bug this device used to have is fixed in main's kernel
+since 6.18.65 (`17baf30a0e64`), so no PHY backport is carried
+(`release-policy.md`, per-upgrade matrix).
 
-## 1. Check upstream bug status (both, every upgrade)
+## 1. Check upstream bug status (every upgrade)
 
 - openwrt/openwrt#26663 (ECC): closed AND the shipped DTS derives ECC from
   OOB size instead of hardcoding 8 → official images become safe and this
   doc shrinks to a download + flash.
-- `17baf30a0e64` present in OpenWrt main (target/linux patches or kernel
-  tarball) → same, for the WAN bug.
 
-Both still open as of 2026-12-01 → build:
+Still open (last checked 2026-12-04) → build:
 
 ## 2. Build the image
 
-Tree: `~/Projects/openwrt` = main + exactly two local commits: the
-backport of `17baf30a0e64` and the one-line ipq50xx config fix
-(`wan-phy-bug.md` "Current state"). `git log --oneline -3` must show
-exactly main plus those two. Bumping main: fetch, reset, re-apply them,
-then re-verify the quilt stack
+Tree: `~/Projects/openwrt` = the `build/openwrt-base` commit plus the
+local commits exported in `build/patches/` (possibly none). Describe it
+by that rule, not by transcribing hashes. Bumping main: fetch, reset,
+re-apply the `build/patches/` series — dropping any patch main already
+carries — then re-verify the quilt stack
 (`make target/linux/clean && make target/linux/prepare QUILT=1`, then
 `quilt push -a` must reach the top patch with rc=0).
 
 Config gotchas: the device symbol uses a DASH
 (`CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_xiaomi_redmi-ax5400`), an
 underscore is silently dropped by defconfig and the build falls back to
-another device; current main also needs the committed one-line ipq50xx
-config fix (kernel syncconfig prompts otherwise).
+another device.
 
 ```sh
-just tree-check          # expect: config fix on top of the backport on top of main
+just tree-check          # tree HEAD == pin + the build/patches/ series
 just build               # foreground; on failure rerun with -j1 V=s to see the real error
 ```
 
 Output: `bin/targets/qualcommax/ipq50xx/openwrt-qualcommax-ipq50xx-
 xiaomi_redmi-ax5400-squashfs-sysupgrade.bin`. Record its sha256 in the
-log before moving on. Tools needed in the box are baked into the tooling
-image (quilt, gawk, libncurses-dev) since the 2026-12-01 image rebuild.
+log before moving on. The toolchain (quilt, gawk, libncurses-dev) is
+baked into the tooling image.
 
 ## 3. ECC patch + structural verification (MANDATORY)
 
-One tool, run in the box from the repo root (shortcut: `just ecc-patch
+One tool, run from the repo root (shortcut: `just ecc-patch
 firmware/<date>/original.bin`):
 
 ```sh
-mkdir -p firmware/<date> && cd firmware/<date>
-cp <built image> original.bin
-python3 tools/ecc/ecc_patch_selfbuilt.py original.bin patched.bin
+mkdir -p firmware/<date>
+cp <built image> firmware/<date>/original.bin
+just ecc-patch firmware/<date>/original.bin   # writes patched.bin beside it
+# equivalent without just:
+# python3 tools/ecc/ecc_patch_selfbuilt.py firmware/<date>/original.bin firmware/<date>/patched.bin
 ```
 
 It extracts the kernel from the sysupgrade tar, patches every
@@ -78,8 +75,8 @@ recomputed hash byte can coincide unchanged, so slightly fewer is fine).
 just flash firmware/<date>/patched.bin
 ```
 
-Keep-settings (no `-n`) is the standard since 2026-12-01: user config
-survives; see `post-flash-restore.md` for what still gets wiped. Use
+Keep-settings (no `-n`) is the standard: user config survives; see
+`post-flash-restore.md` for what still gets wiped. Use
 `-n -F` only when a config reset is deliberately wanted.
 
 ## 5. Verify the new boot
@@ -90,27 +87,28 @@ cat /sys/class/net/eth0/carrier                        # 1, WAN by itself
 grep eth0 /proc/net/dev                                # RX packets > 0
 ```
 
-The positive signature for the WAN fix is the CPU-link coming up at probe
-time (qca8k `Link is Up - 1Gbps/Full` a few seconds into the kernel log,
-before netifd opens wan). Boot loop instead: `flash-procedure.md`
-"Recovery from brick".
+The positive signature that the WAN PHY initializes correctly is the
+CPU-link coming up at probe time (qca8k `Link is Up - 1Gbps/Full` a few
+seconds into the kernel log, before netifd opens wan). Boot loop instead:
+`flash-procedure.md` "Recovery from brick".
 
-## 6. Re-check the carried workarounds (every upgrade)
+## 6. Re-check the carried workaround (every upgrade)
 
 - **ESMT ECC**: still needed while #26663 is open (§1); health check is
   the `ecc error` count in §5.
-- **WAN PHY**: fixed by the backport in the built image — the §5 checks
-  ARE the test. Carrier 0 means the image lacks the backport: rebuild.
-- When both close upstream: stop building, use official images, and
+- When #26663 closes upstream: stop building, use official images, and
   delete the workaround sections, scripts and doc parts in the same
-  change (`esmt-ecc-bug.md`, `wan-phy-bug.md`, this flow).
+  change (`esmt-ecc-bug.md`, this flow).
+- **WAN PHY**: already in the kernel (6.18.65+), nothing carried. §5's
+  carrier/RX check is its only remaining test — carrier 0 means the
+  base predates 6.18.65.
 
 ## 6b. Restore what the flash wiped
 
 `docs/post-flash-restore.md` (on keep-settings: mostly verifications,
 plus packages and netcheck-led).
 
-## 7. Archive the flashed image as a private release
+## 7. Archive the flashed image as a release
 
 After §5–§6b pass, publish the exact image now running:
 
@@ -121,7 +119,7 @@ just release firmware/<date>/patched.bin
 `tools/release.sh` gates (healthy boot, deterministic ECC re-verification),
 assembles the notes and updates the generic `openwrt` release — runbook
 and template in `docs/release-policy.md`. Notes record the revision, the
-sha256 and the state of both workarounds (applied/dropped, with reasons).
+sha256 and the workaround status (applied/dropped, with reasons).
 §2–§3 can alternatively run in CI (the firmware-release workflow,
 `release-policy.md` "CI build path") — §4–§6b are always local.
 

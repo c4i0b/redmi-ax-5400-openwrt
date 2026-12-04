@@ -2,9 +2,10 @@ name: firmware-release
 
 # Build + ECC patch + PUBLISHED release from the pinned tree state in build/.
 # Reproduces in CI the exact local build tree (AGENTS.md rule: OpenWrt
-# main + exactly two local commits): base commit (build/openwrt-base),
-# the two local patches (build/patches/), the pinned packages feed
-# (build/openwrt-feeds) and the config fragment (build/config-ra74).
+# main + the local commits exported in build/patches/, possibly none):
+# base commit (build/openwrt-base), those local patches (build/patches/),
+# the pinned packages feed (build/openwrt-feeds) and the config fragment
+# (build/config-ra74).
 # The manifest is kept in sync with ~/Projects/openwrt by `just check`
 # (tools/checks/build-manifest-check.sh).
 #
@@ -89,8 +90,9 @@ jobs:
           ASSET="openwrt-qualcommax-ipq50xx"
           ASSET="${ASSET}-xiaomi_redmi-ax5400-squashfs-sysupgrade"
           ARTIFACT="firmware-r0-$SHORT_REV"
-          MANIFEST_HASH="$(cat build/openwrt-base build/config-ra74 \
-            build/patches/*.patch | sha256sum | cut -c1-16)"
+          MANIFEST_HASH="$({ cat build/openwrt-base build/config-ra74;
+            find build/patches -name '*.patch' -type f | sort | xargs -r cat
+          } | sha256sum | cut -c1-16)"
           {
             echo "BASE_REV=$BASE_REV"
             echo "SHORT_REV=$SHORT_REV"
@@ -151,11 +153,15 @@ jobs:
       - name: "apply the local patches (tree-check shape)"
         run: |
           set -euo pipefail
-          git -C "$OPENWRT_DIR" am "$GITHUB_WORKSPACE"/build/patches/*.patch
+          shopt -s nullglob
+          patches=("$GITHUB_WORKSPACE"/build/patches/*.patch)
+          if [ "${#patches[@]}" -gt 0 ]; then
+            git -C "$OPENWRT_DIR" am "${patches[@]}"
+          fi
           git -C "$OPENWRT_DIR" log --oneline -3
-          count="$(git -C "$OPENWRT_DIR" rev-list --count HEAD~2..HEAD)"
-          [ "$count" = 2 ] \
-            || { echo "::error::tree shape is not base + 2 patches"; exit 1; }
+          count="$(git -C "$OPENWRT_DIR" rev-list --count "$BASE_REV"..HEAD)"
+          [ "$count" = "${#patches[@]}" ] \
+            || { echo "::error::tree shape is base + ${#patches[@]} patch(es)"; exit 1; }
 
       - name: "pin the packages feed (build/openwrt-feeds)"
         run: |

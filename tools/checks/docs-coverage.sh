@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # Docs coverage: every docs/*.md must be referenced from README.md (the
-# repo's index) or AGENTS.md. Red: docs/isp-router.md was orphaned for
-# days (found 2026-12-02, backporting agent-skills' inventory coverage
-# gate) — a doc nobody links is dead by definition.
+# repo's index) or AGENTS.md — a doc nobody links is dead by definition.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

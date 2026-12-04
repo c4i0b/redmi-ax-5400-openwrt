@@ -9,13 +9,14 @@ repo (at the owner's request).
 
 - Model: ONU GW24AC (Cianet/CDATA, ZTE-style `.gch` firmware)
 - HW `Z710.1A`, SW `V1.0.9_149`, boot `V1.0.4`, GPON
-- SN `GW24AC-0698505770`, MAC `00:19:46:a7:a5:c5`, IP `192.168.10.1`
-- Open ports: **21** (FTP, rejects admin/admin), **80/443** (web),
+- IP `192.168.10.1` (SN, MAC and software versions: `status_dev_info_t.gch`,
+  not transcribed here)
+- Open ports: **21** (FTP, rejects the admin login), **80/443** (web),
   **445** (SMB), **52869** (UPnP `miniigd` — `gatedesc.xml`)
 - **There is no SSH or telnet** (full 1-65535 scan; no admin page allows
   enabling them)
 
-## How to access the web admin (credentials: admin/admin)
+## How to access the web admin (factory credentials `admin`/`admin`)
 
 The session is **tied to the source IP, no cookie**, and expires fast
 (minutes). The login has two gotchas:
@@ -36,8 +37,7 @@ curl -sb jar -X POST http://192.168.10.1/ \
 # 302 = logged in; then GET/POST to getpage.gch?pid=1002&nextpage=<pg>.gch
 ```
 
-Ready-made script (re-logs and warns if the session dropped):
-`/tmp/opencode/cdata/req.sh` (executable; the cookie jar is disposable).
+The cookie jar is disposable; re-run the login if the session drops.
 
 ## Useful pages (`getpage.gch?pid=1002&nextpage=…`)
 
@@ -53,9 +53,9 @@ not exist at that level (not even hidden — name fuzzing found nothing).
 
 ## WAN connection (PPPoE, read on 2026-11-29)
 
-- Name `2_INTERNET_R_VID_201`, VLAN 201, CGNAT IP `100.64.101.53`,
-  GW `100.64.96.1`, PPPoE user: account identifier — ask the owner when
-  needed (it is in the ONU's `net_user_wan_conf_t.gch` page)
+- Name `2_INTERNET_R_VID_201`, VLAN 201, CGNAT address and gateway read from
+  the page, PPPoE user: account identifier — ask the owner when needed (it
+  is in the ONU's `net_user_wan_conf_t.gch` page)
 - **DNS: `200.52.231.35` (ISP), `8.8.8.8`, `0.0.0.0`**
 - There is also `1_TR069_R_VID_46` — the ISP provisions via TR-069 and can
   revert changes

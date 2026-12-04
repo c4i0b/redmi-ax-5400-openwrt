@@ -17,8 +17,9 @@ writes (8-bit) is unreadable by U-Boot (4-bit) and vice versa.
 **`sysupgrade` reports "successful" even when the device will never boot
 again** — it verifies with the same kernel that wrote the data.
 
-Upstream status (as of 2026-11): open, unfixed. The DTS property is still
-hardcoded; official snapshot images still carry `nand-ecc-strength = <8>`.
+Upstream status: open (last checked 2026-12-04). The DTS property is
+still hardcoded; official snapshot images still carry
+`nand-ecc-strength = <8>`.
 
 ## How to identify the NAND variant (before any flash)
 
@@ -32,7 +33,7 @@ SSH into stock firmware (or read `dmesg` after initramfs boots):
 - `0xc8` + OOB 64 = **ESMT** → images must be patched
 - `0xc8`... check OOB: 128 = GigaDevice → official images work
 
-This unit: Manufacturer ID 0xc8, OOB 64 → ESMT (confirmed in `logs/`).
+This unit: Manufacturer ID 0xc8, OOB 64 → ESMT.
 
 ## The fix: binary patch, no recompile
 
@@ -61,28 +62,23 @@ python3 tools/ecc/_fitpatch.py <in.bin> <out.bin> 4
 ```
 
 `sysupgrade.bin` is a **tar + trailing metadata (`FWx0` JSON)** — it cannot be
-repacked without losing metadata. Patch it by equal-length overwrite of the
-`kernel` member:
+repacked without losing metadata. `tools/ecc/ecc_patch_selfbuilt.py`
+(`just ecc-patch`) extracts the `kernel` member, patches it with
+`_fitpatch.py`, splices it back at the same offset and verifies the
+result structurally (`firmware-upgrade.md` §3).
 
-```python
-import tarfile
-d = bytearray(open(src, 'rb').read())
-tf = tarfile.open(src)
-m = [x for x in tf.getmembers() if x.name.endswith('/kernel')][0]
-kern = open('kern_p4.itb', 'rb').read()   # patched via _fitpatch.py
-assert len(kern) == m.size
-d[m.offset_data:m.offset_data + m.size] = kern
-open(dst, 'wb').write(d)
-```
-
-Flash with `sysupgrade -n -F` (the metadata may not be detected after
-patching; `-F` forces). **Erase both partitions first** (sysupgrade's
-`ubiattach` aborts on old ECC-incompatible data):
+On a fresh install, erase both partitions first (sysupgrade's `ubiattach`
+aborts on old ECC-incompatible data), then flash with `sysupgrade -n -F`
+(no settings to keep on an initial install; `-F` forces despite the
+metadata change):
 
 ```sh
 mtd erase ubi_kernel   # mtd18
 mtd erase rootfs       # mtd19
 ```
+
+Routine upgrades use `just flash`, i.e. `sysupgrade -F` keep-settings
+(`firmware-upgrade.md` §4).
 
 Tools copied from <https://github.com/843901020/RedMi-AX5400-openwrt-esmt>
 (Apache/unknown license, keep attribution). Original analysis: that

@@ -47,7 +47,8 @@ board:
 wan-check:
     ssh -o BatchMode=yes {{ router }} 'echo "carrier=$(cat /sys/class/net/eth0/carrier) speed=$(cat /sys/class/net/eth0/speed) duplex=$(cat /sys/class/net/eth0/duplex)"; grep eth0 /proc/net/dev; echo "ecc_errors=$(dmesg | grep -ci "ecc error")"; ubus call network.interface.wan status | grep -E "\"up\"|\"uptime\"" | head -2'
 
-# Build-tree invariant (AGENTS.md: main + exactly two local commits).
+# Build-tree invariant (AGENTS.md: main pinned in build/openwrt-base plus
+# the build/patches/ series, possibly empty).
 tree-check:
     {{ run }} bash -lc 'cd {{ tree }} && git log --oneline -3'
 

@@ -11,7 +11,7 @@ image.** The device has ESMT NAND (OOB 64); OpenWrt hardcodes
 `nand-ecc-strength=8` (openwrt/openwrt#26663). Official images brick it —
 `sysupgrade` reports success, then it boot loops. Every image is
 ECC-patched first AND each upgrade starts by re-checking whether the
-upstream bugs are actually fixed before re-applying workarounds — see
+upstream bug is actually fixed before re-applying the workaround — see
 `docs/firmware-upgrade.md` §1 and §6 (never LuCI's flash dialog or
 attended sysupgrade).
 
@@ -22,16 +22,12 @@ attended sysupgrade).
 - `docs/flash-procedure.md` — full flash runbook + brick recovery
   (U-Boot: hold Reset + power ~20 s; write to slot 0 at 0xA80000)
 - `docs/firmware-upgrade.md` — the ONLY safe way to upgrade firmware
-  (build main + backport → ECC patch + structural verification →
+  (build main → ECC patch + structural verification →
   `sysupgrade -F` keep-settings)
 - `docs/post-flash-restore.md` — ordered runbook for EVERYTHING a flash
-  wipes (root password, WAN fix, flow offloading, netcheck-led, config,
+  wipes (root password, WAN check, flow offloading, netcheck-led, config,
   packages); covers both upgrade and fresh install paths; restore values
   are inlined there (single source — the router itself is the live truth)
-- `docs/wan-phy-bug.md` — WAN port CPU-link bug (openwrt#24696/#26157):
-  FIXED on this device by the at803x backport (`17baf30a0e64`); upgrade
-  criterion while it is not in OpenWrt main, contingency scripts, durable
-  device facts
 - `docs/apk-tunnel.md` — installing packages without WAN internet
 
 Hardware facts live in the README. TODOs live in the README.
@@ -48,15 +44,15 @@ Hardware facts live in the README. TODOs live in the README.
   `uci export`, `apk list`) and from the build tree (next bullet), not
   transcribed — transcribed state drifts.
 - The OpenWrt build tree is `~/Projects/openwrt` (outside this repo,
-  never pushed): main + exactly two local commits (the at803x backport
-  and the ipq50xx config line). Describe it only by that rule — verify
-  with `git log --oneline -3`, never transcribe hashes. Never
+  never pushed): main as pinned in `build/openwrt-base` plus the commits
+  exported in `build/patches/` (possibly none). Describe it only by that
+  rule — verify with `just tree-check`, never transcribe hashes. Never
   `git pull`/`reset` it: a built image or Tested-by is only valid for
   its exact tree state; bumping main is a deliberate re-apply +
   re-verify procedure (`docs/firmware-upgrade.md` §2). The CI workflow
-  rebuilds this exact state from the `build/` manifest (base + the two
-  patches + feed + config); `just check` refuses drift between the tree
-  and the manifest.
+  rebuilds this exact state from the `build/` manifest (base + patches +
+  feed + config); `just check` refuses drift between the tree and the
+  manifest.
 - **Raw evidence does not get a doc**: it goes in `logs/` as text, with
   the distilled conclusions edited into the relevant `docs/` page.
 - **Nothing is "historical record" by default**: once content is
@@ -67,21 +63,63 @@ Hardware facts live in the README. TODOs live in the README.
 - No per-event writeups (flash logs, test narratives as separate files),
   no drafts kept after their purpose is served.
 
+## Anti-drift rules (apply to every change)
+
+Drift here is prose that claims something the device, the tree or the
+code no longer does. The repo must stay checkable, so:
+
+- **Never transcribe readable state.** Versions, commit counts, "currently
+  none/two", revisions, package lists and file sizes come from a command
+  or a file, not from prose. Write the rule + the command instead
+  (`just tree-check`, `ubus call system board`, `apk list`). The one
+  allowed snapshot is an external bug status with its check date
+  ("open, last checked YYYY-MM-DD"), and §1/§6 of
+  `docs/firmware-upgrade.md` is where it lives.
+- **One source per fact.** Restore values live in
+  `post-flash-restore.md`; release rules in `release-policy.md`; hardware
+  in `README.md`; bug analysis in `esmt-ecc-bug.md`. AGENTS.md and README
+  summarize and link, never duplicate.
+- **Change the workaround and its paperwork in the same commit.** Removing
+  or adding a fix means sweeping its name everywhere before committing:
+  `grep -rn '<name>'` across docs, tools, `.github/`, `justfile` and
+  `build/`, plus the doc/scripts it owns. A dangling reference is a bug.
+- **Re-check upstream before carrying a patch into another release.** For
+  every workaround/patch still applied, check upstream first (issue/commit
+  state against the pinned base); if the fix landed, drop the patch and its
+  docs/scripts in the same change instead of rebuilding around it. This is
+  a manual/local decision — the GitHub Actions workflow only builds the
+  pinned `build/` manifest and does not decide whether a workaround is
+  still needed.
+- **Make count-dependent code dynamic.** `build/patches/` may hold zero,
+  one or many patches; `tools/checks/build-manifest-check.sh`,
+  `tools/notes.sh` and the CI workflow must handle the current count
+  (zero included), never a hardcoded "two".
+- **Bumping main is a manifest change.** After fetch/reset/re-apply in
+  `~/Projects/openwrt`, regenerate `build/` (base sha, patch exports,
+  `scripts/diffconfig.sh`, feed pins) and let `just check` prove the
+  manifest equals the tree. CI rebuilds exactly that manifest.
+- **Docs describe the current procedure, not its history.** "Was
+  deleted", "since <date> we migrated" and similar narratives go away
+  unless the rationale is still a live decision. Keep the decision, drop
+  the diary.
+- **Finish with the gates.** `just check` (links, doc coverage, manifest,
+  shell syntax) must pass before every commit; the pre-commit hook runs
+  it. A new doc needs a link from README/AGENTS, or it is dead.
+
 ## Release policy (backup of binaries)
 
 Binaries never go into git, but the current firmware image and the stock
 ROM are archived in GitHub Releases (visibility criterion below), so a
-dead PC never strands the device. Full runbook — taxonomy, per-upgrade decision
-matrix (ECC patch and WAN fix: check upstream, keep or drop), release
-creation commands and notes template — lives in **`docs/release-policy.md`**.
-Summary:
+dead PC never strands the device. Full runbook — taxonomy, per-upgrade
+decision matrix (ECC patch; the WAN PHY fix is upstream since 6.18.65),
+release creation commands and notes template — lives in
+**`docs/release-policy.md`**. Summary:
 
-- `stock-backup-*` — the pre-flash NAND dump. The 2026-11-28 release
-  was DELETED 2026-12-02: returning to stock needs only the web ROM
-  (`flash-procedure.md` "Returning to stock"), and the dump's
-  device-unique slices (bdata/0ART) exist nowhere else. Local copies:
-  `backups/` + `dist/` (sha256 in `MANIFEST.sha256`). Never publish it,
-  never re-dump.
+- `stock-backup-*` — the pre-flash NAND dump. Never published (it carries
+  device-unique `bdata`/`0ART`); local copies in `backups/` + `dist/`
+  (sha256 in `MANIFEST.sha256`). Return-to-stock needs only the web ROM
+  (`flash-procedure.md` "Returning to stock"). Never publish it, never
+  re-dump.
 - `stock` — the archived official Xiaomi ROM, vanilla (current version
   and MD5 in the notes). No device-unique data; fine at any visibility.
   Mutable: replaced when the ROM version changes.
@@ -91,15 +129,13 @@ Summary:
   CI workflow update it in place via `tools/publish-release.sh`.
 - Visibility: any release is publishable as long as no asset carries
   device-identifying or credential data (criterion re-checked at every
-  release; current releases `stock` and `openwrt` are clean —
-  `wan-fix-2026-12-01` was deleted 2026-12-02, milestone changelogs
-  stay derivable from git history). The
+  release; current releases `stock` and `openwrt` are clean). The
   stock dump is NEVER published at any visibility: it stays local
   (`backups/` + `dist/`).
-- Rationale: workarounds (ECC patch, WAN PHY fix) are re-evaluated at
-  each upgrade, but while the bugs persist the images themselves are
-  device-specific artifacts — keep the last known good one downloadable
-  under the stable `openwrt` tag.
+- Rationale: the ECC workaround is re-evaluated at each upgrade, but
+  while #26663 persists the images themselves are device-specific
+  artifacts — keep the last known good one downloadable under the
+  stable `openwrt` tag.
 
 ## Environment gotchas (host PC)
 
@@ -141,4 +177,4 @@ Summary:
 - Healthy boot: `dmesg | grep -ci "ecc error"` returns 0
 - `backups/` (137 MB NAND dump) and `firmware/` (30 MB) are gitignored
   on purpose — record sha256 + procedure in git, binaries live in
-  private GitHub Releases (see Release policy above)
+  GitHub Releases (see Release policy above)

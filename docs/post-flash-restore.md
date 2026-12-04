@@ -8,8 +8,8 @@ first, so packages can download).
 Two flash modes, two wipe profiles:
 
 - `sysupgrade -n` (reset) or fresh install: everything below applies.
-- `sysupgrade -F` keep-settings (the standard since 2026-12-01, owner
-  preference: user config survives): the /etc selections survive (root
+- `sysupgrade -F` keep-settings (the standard, owner preference: user
+  config survives): the /etc selections survive (root
   password, SSH key, uci configs, rc.local, cron, adblock/watchcat
   settings, LuCI theme), so steps 1 and 5 and the uci parts of 7/8/9 are
   usually just verifications. Still wiped: /usr files (netcheck-led),
@@ -20,7 +20,7 @@ All restore values are inlined in the steps below (single source). For
 the current state, the router itself is the truth: `ubus call system
 board` (firmware), `uci export` (config), `apk list --installed`
 (packages). Bug-specific background and *should we still carry this
-workaround* reasoning: `esmt-ecc-bug.md`, `wan-phy-bug.md`, and
+workaround* reasoning: `esmt-ecc-bug.md` and
 `firmware-upgrade.md` §1/§6.
 
 ## What a `sysupgrade -n` (or fresh install) actually wipes
@@ -82,19 +82,19 @@ The agent verifies key auth before relying on it for later steps;
 while it is unavailable, keep asking the owner for the password each
 session (transient `sshpass -p`) — do not cache or store it.
 
-## 2. WAN PHY check (bug is FIXED on the current firmware)
+## 2. WAN PHY check (fixed upstream, no workaround)
 
-The flashed image carries the at803x probe-fix backport (`wan-phy-bug.md`
-"Current state"), so expect the link up by itself:
+The kernel brings the WAN CPU link up by itself (fix in main since
+6.18.65), so expect:
 
 ```sh
 cat /sys/class/net/eth0/carrier      # 1
 grep -E "^ *eth0:" /proc/net/dev     # RX packets > 0
 ```
 
-If carrier 0 / RX 0, the flashed image does not carry the backport: see
-`wan-phy-bug.md` "Firmware upgrade criterion" before anything else. The
-v4 workaround scripts in `tools/wan/` are contingency only.
+Carrier 0 / RX 0 on a fresh build means the kernel predates 6.18.65 or
+the image is not the pinned tree state — check `firmware-upgrade.md`
+§2/§5. There is no userspace workaround any more.
 
 ## 3. Flow offloading (performance; nothing breaks if forgotten, speed just drops)
 
@@ -228,10 +228,10 @@ uci commit adblock
 ```
 
 Not empty and not 'lan': with no trigger adblock starts at boot+5 s —
-before this router's WAN exists (~35-40 s, qca8k fix); with 'lan' it
-triggers on br-lan ifup, also pre-internet. Both load an EMPTY
-blocklist at every cold boot. 'wan' fires exactly at DHCP completion
-(when internet actually exists) — and it is the package default.
+before this router's WAN exists (~35-40 s); with 'lan' it triggers on
+br-lan ifup, also pre-internet. Both load an EMPTY blocklist at every
+cold boot. 'wan' fires exactly at DHCP completion (when internet actually
+exists) — and it is the package default.
 
 ### Feed set (optimized 2026-11-29, keep exactly this)
 
@@ -309,19 +309,10 @@ sysupgrade stay forbidden (ESMT ECC); firmware follows
 
 ## 10. Final verification (in this order)
 
-1. Reboot test: with the backport firmware the internet must come up by
-   itself. `logread | grep qca8k-wan-fix` must show NO lines (a rebind line
-   would mean the v4 workaround got reinstalled: remove it)
+1. Reboot test: internet must come up by itself (WAN link is brought up
+   by the kernel)
 2. Internet + LED: ping 9.9.9.9, yellow Internet LED off
 3. LuCI: <http://192.168.0.1> reachable
 4. Speed: step 3 spot-check
 
 Then archive the flashed image: `firmware-upgrade.md` §7 (`release-policy.md`).
-
-## Why a separate doc
-
-`firmware-upgrade.md` §6 answers "is each bug workaround still needed?"
-(an upstream-state decision). This doc answers "what does a flash destroy
-and how do I put it back?" (a mechanical restore). Keep them separate:
-the answer to the first question changes with upstream releases; the
-second only changes when the device config does.

@@ -7,7 +7,7 @@ repo's `Containerfile` (the image owns the complete toolchain). Model:
 justfile dispatcher (`podman compose run --rm tooling`). Recipe logic
 lives under `tools/`, simple checks inline in the justfile.
 
-## Why compose + host network (the old distrobox rationale)
+## Why compose + host network
 
 The workflow needs the HOST network namespace:
 
@@ -20,17 +20,17 @@ compose `tooling` service therefore sets `network_mode: host`. Under
 rootless podman, host mode shares the host network stack without gaining
 any host privilege (`user: "0:0"` maps to the unprivileged host user).
 Router ssh and gh stay host-side (credentials rule of the model).
-Canonical write-ups (from the agent-skills model, derived from this
-repo's migration): `references/host-network.md` and
-`references/build-trees.md` under
+Canonical write-ups (from the agent-skills model): `references/host-network.md`
+and `references/build-trees.md` under
 `~/Projects/agent-skills/skills/project-setup/ephemeral-tooling/model/`.
 
 ## Layout
 
 - `compose.yml` — the single `tooling` service: host network, user 0:0,
   the repo and `~/Projects/openwrt` bind-mounted at their host paths
-  (`:z` for SELinux) so the tools' self-locating paths keep working.
-  `HOME` stays container-local: session caches die with each run.
+  (`:z` for SELinux). `HOME` is the host path too, so the tools'
+  self-locating paths keep working; session caches still die with each
+  run because only the two bind mounts persist.
 - `justfile` — the dispatcher. Durable state lives in the bind mounts
   (the openwrt tree keeps `dl/` and `build_dir/` for incremental builds);
   everything else is ephemeral.
@@ -62,23 +62,16 @@ just apk-proxy             # reverse apk proxy (docs/apk-tunnel.md)
 
 ## Base image choice
 
-`debian:stable-slim` (currently trixie, Python 3.13), per the
-agent-skills base-images decision rules:
+`debian:stable-slim`, per the agent-skills base-images decision rules:
 
 - **glibc required**: `ssh2-python` (xmir-patcher dep) is a C extension;
   Alpine/musl is a trap here
-- apt to bake the toolchain; official distrobox support was the original
-  reason (kept after the compose migration: it is a plain distro either
-  way)
 
 Baked in: python3 + pip, requests, pyftpdlib, ssh2-python,
 openssh-client, sshpass, git, curl, wget, ping, iproute2, procps, quilt,
 gawk, libncurses-dev, unzip, file, rsync, bzip2, xz-utils (the OpenWrt
-build prereqs, fresh-tree complete since 2026-12-02 — `unzip`, `file`
-and `rsync` were missing and only the stale prereq stamp in the local
-tree had hidden it; found by the CI smoke test). The GitHub workflow
-installs the same set on its runner — keep the two lists in sync (it
-cross-references this file).
+build prereqs). The GitHub workflow installs the same set on its runner
+— keep the two lists in sync (it cross-references this file).
 
 NOT baked (bind-mounted at use time): this repo's tools, the openwrt
 tree, xmir-patcher checkout.
@@ -86,10 +79,8 @@ tree, xmir-patcher checkout.
 ## Invariants
 
 - After ANY edit to `Containerfile`: `just image` + `just validate`. The
-  box/image must never drift apart. Never install-at-runtime to fix
-  something — add it to the Containerfile and rebuild.
+  image the docs describe and the image built must never drift apart.
+  Never install-at-runtime to fix something — add it to the Containerfile
+  and rebuild.
 - No direct/bypass mode, on purpose: host Python is too new for the
   tooling (AGENTS.md). The image is the contract.
-- The distrobox box (`xmir`) is GONE since 2026-12-01. Old doc commands
-  like `distrobox enter xmir -- bash -lc '...'` map to `just shell` or a
-  specific `just` recipe.

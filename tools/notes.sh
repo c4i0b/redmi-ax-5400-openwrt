@@ -21,6 +21,7 @@
 # `stock` mode derives MD5, sha256 and size from the ROM file itself, so
 # the notes can never disagree with the archived asset.
 set -euo pipefail
+shopt -s nullglob
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 mode="${1:?usage: notes.sh <ci|device> <tag> <sha256> <report> | notes.sh stock <rom> <version> [tag]}"
@@ -46,7 +47,7 @@ case "$mode" in
       exit 1
     fi
     ecc_status="${ECC_STATUS:-open. Image must stay ECC patched}"
-    wan_status="${WAN_STATUS:-not merged. Backport carried in the build tree}"
+    wan_status="${WAN_STATUS:-fixed upstream (kernel 6.18.65+). No local backport}"
     # the report verdict (and its reference values) come from the shared
     # checker — never parsed here
     vals="$(bash "$REPO/tools/ecc/report_check.sh" "$report" "$sha")"
@@ -107,6 +108,8 @@ if [ "$mode" != stock ]; then
       i=$((i + 1))
     done
   )"
+  # zero local patches is the normal steady state: main carries the fixes
+  [ -n "$patch_rows" ] || patch_rows='| — | (none — fixes come from the pinned base) |'
   feed_rows="$(
     while read -r feed url fsha; do
       case "$feed" in ''|'#'*) continue ;; esac
@@ -115,8 +118,8 @@ if [ "$mode" != stock ]; then
         "$feed" "$repo_url" "${fsha:0:7}" "$repo_url" "$fsha"
     done < "$REPO/build/openwrt-feeds"
   )"
-  [ -n "$patch_rows" ] && [ -n "$feed_rows" ] \
-    || { echo "notes.sh: build/ manifest is empty or unparsable" >&2; exit 1; }
+  [ -n "$feed_rows" ] \
+    || { echo "notes.sh: build/openwrt-feeds is empty or unparsable" >&2; exit 1; }
 fi
 
 case "$mode" in
@@ -229,7 +232,7 @@ $feed_rows
 | Item | Status |
 | --- | --- |
 | [ECC patch #26663](https://github.com/openwrt/openwrt/issues/26663) | Applied. Bug status: $ecc_status |
-| [WAN probe fix backport PR #25225](https://github.com/openwrt/openwrt/pull/25225) | Applied, built from our tree. Bug status: $wan_status |
+| [WAN probe fix PR #25225](https://github.com/openwrt/openwrt/pull/25225) | No local patch; comes from the kernel. Bug status: $wan_status |
 | netcheck-led, WiFi/DNS config, flow offloading | Restored per [post-flash-restore.md]($docs_base/post-flash-restore.md) |
 
 ## Boot verification
