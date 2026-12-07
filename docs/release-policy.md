@@ -19,7 +19,10 @@ A milestone (bug fixed/validated, major restructure) can be tagged
 is the changelog, so create one only if it is worth a pointer.
 
 Tags stay generic so links never rot. The revision/version lives in the
-release title and notes, never in the tag. `openwrt` is the repository's
+release title and notes, never in the tag. On every update
+`tools/publish-release.sh` re-points the tag at the commit that produced
+the release (the CI run's commit; locally the target ref), so `/tags`
+shows the last publication, not the first one. `openwrt` is the repository's
 "Latest" release, `stock` is set `--latest=false`.
 
 ## Privacy (hard rule)

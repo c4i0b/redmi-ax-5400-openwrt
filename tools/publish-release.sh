@@ -50,6 +50,13 @@ if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
   gh release edit "$tag" --repo "$repo" --title "$title" \
     --notes-file "$notes" --draft=false --prerelease=false \
     --latest="$latest"
+  # A generic tag is a moving pointer: re-point it at the current target
+  # so /tags (and the release's commit context) reflects the LAST
+  # publication, not the first one. Force is required to move a ref.
+  tag_sha="$(gh api "repos/$repo/commits/$target" --jq .sha)"
+  gh api -X PATCH "repos/$repo/git/refs/tags/$tag" \
+    -f sha="$tag_sha" -F force=true >/dev/null
+  echo "tag $tag moved to $target ($tag_sha)"
 else
   echo "== creating release $tag ($repo) =="
   gh release create "$tag" \
