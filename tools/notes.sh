@@ -182,6 +182,13 @@ $feed_rows
 | DTB crc32 | \`$crc\` |
 | DTB sha1 | \`$sha1\` |
 | Verification | Passed (see ecc-report artifact) |
+
+## Workarounds
+
+| Item | Status |
+| --- | --- |
+| [ESMT ECC patch #26663](https://github.com/openwrt/openwrt/issues/26663) | Applied (see "ECC patch" above). Bug status: $ecc_status |
+| [WAN probe fix PR #25225](https://github.com/openwrt/openwrt/pull/25225) | No local patch; comes from the kernel. Bug status: $wan_status |
 EOF
     if [ -n "${GITHUB_RUN_URL:-}" ]; then
       cat <<EOF
