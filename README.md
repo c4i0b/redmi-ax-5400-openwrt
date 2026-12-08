@@ -88,10 +88,11 @@ never transcribed here. Release tags are generic and mutable, see
 - `firmware/`: ECC-patched OpenWrt images
 - `dist/`: bundle prepared for GitHub Release upload
 
-Binaries stay out of git history. The current firmware image and the
-stock ROM live in the
-[openwrt release](https://github.com/c4i0b/redmi-ax-5400-openwrt/releases/tag/openwrt)
-and [stock release](https://github.com/c4i0b/redmi-ax-5400-openwrt/releases/tag/stock)
+Binaries stay out of git history. The firmware images live in the
+[releases](https://github.com/c4i0b/redmi-ax-5400-openwrt/releases) — one
+per build (`openwrt-<rev>`, newest is "Latest"; `releases/latest` is the
+stable download link) — and the stock ROM in the
+[stock release](https://github.com/c4i0b/redmi-ax-5400-openwrt/releases/tag/stock)
 (see [docs/release-policy.md](docs/release-policy.md)). The stock dump is
 local only (never published: it contains `bdata`/`0ART`), and the ROM is
 re-obtainable from the web
@@ -103,8 +104,8 @@ token in `bdata`): never publish it.
 
 ## Flash
 
-1. Download the `*-ecc-patched.bin` asset from the
-   [openwrt release](https://github.com/c4i0b/redmi-ax-5400-openwrt/releases/tag/openwrt).
+1. Download the `*-ecc-patched.bin` asset from
+   [releases/latest](https://github.com/c4i0b/redmi-ax-5400-openwrt/releases/latest).
 2. Verify its sha256 against the release notes.
 3. Save it as `firmware/<date>/patched.bin`.
 4. Run `just flash firmware/<date>/patched.bin`.

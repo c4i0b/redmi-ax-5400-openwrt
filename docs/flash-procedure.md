@@ -108,8 +108,8 @@ option 4). Consequences, verified byte-level (see `MANIFEST.sha256`):
   stock SSIDs; `0ART` holds per-device radio calibration. Irreplaceable,
   but this means the dump must never be made public.
 - `firmware/` holds the ECC-patched images (gitignored). The current one
-  is archived in the `openwrt` release; keep the local copy only while it
-  is the running image (`release-policy.md` "Local hygiene").
+  is archived at `openwrt-<rev>` releases; keep the local copy only while
+  it is the running image (`release-policy.md` "Local hygiene").
 
 ## Host-side helpers used during the flash
 

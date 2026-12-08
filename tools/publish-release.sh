@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# Publish a GitHub Release asset at a generic tag, creating the release if
-# absent and UPDATING it in place if present. Shared by tools/release.sh
-# (host) and the CI firmware-release workflow so the create/update/verify
-# logic exists only once.
+# Publish a firmware GitHub Release — APPEND-ONLY, the standard model:
+# one versioned tag per build (e.g. openwrt-r0-a396f38), created once and
+# never altered; GitHub marks the newest as "Latest" automatically and
+# /releases/latest is the stable pointer (release-policy.md taxonomy).
+# Shared by tools/release.sh (host) and the CI firmware-release workflow
+# so the create/verify logic exists only once.
 #
 # usage: tools/publish-release.sh <tag> <title> <notes-file> <asset-file>
 # env (optional):
-#   REPO        owner/repo (default: git origin, or GITHUB_REPOSITORY in CI)
-#   TARGET      git ref for a new release (default: master)
-#   LATEST      mark as GitHub "Latest" (default: false for `stock`, true otherwise)
-#   HIST_TAG    also publish the same asset at this revision tag
-#               (e.g. openwrt-r0-a396f38), never marked Latest — the
-#               generic tag stays the "Latest" pointer, the revision tags
-#               are the downloadable history (release-policy.md taxonomy)
-#   HIST_NOTES  notes file for HIST_TAG (required with HIST_TAG; its notes
-#               name the revision tag, not the generic one)
-#   HIST_TITLE  title for HIST_TAG (default: same as <title>)
+#   REPO    owner/repo (default: git origin, or GITHUB_REPOSITORY in CI)
+#   TARGET  git ref the tag points at (default: master)
+#   LATEST  mark as GitHub "Latest" (default: false for `stock`, true otherwise)
+#
+# The `stock` release is the one exception to append-only: it is a mutable
+# channel by policy (replaced when the official ROM version changes), so
+# an existing `stock` release is updated in place. Firmware tags are never
+# updated.
 set -euo pipefail
 
 die() { echo "publish-release: $*" >&2; exit 1; }
@@ -42,65 +42,49 @@ latest="${LATEST:-true}"
 asset_name="$(basename "$asset")"
 sum="$(sha256sum "$asset" | cut -d' ' -f1)"
 
-publish() {
-  # publishes one tag: create or update in place, then verify
-  local ptag="$1" ptitle="$2" pnotes="$3" platest="$4"
-
-  if gh release view "$ptag" --repo "$repo" >/dev/null 2>&1; then
-    echo "== updating release $ptag ($repo) =="
-    # Upload first (--clobber replaces a same-name asset), then prune any
-    # stale names: generic tags keep exactly one asset, the image from the
-    # current build.
-    gh release upload "$ptag" "$asset" --repo "$repo" --clobber
-    while IFS= read -r old; do
-      [ -n "$old" ] && [ "$old" != "$asset_name" ] || continue
-      echo "removing stale asset: $old"
-      gh release delete-asset "$ptag" "$old" --repo "$repo" --yes
-    done < <(gh release view "$ptag" --repo "$repo" \
-      --json assets --jq '.assets[].name')
-    gh release edit "$ptag" --repo "$repo" --title "$ptitle" \
-      --notes-file "$pnotes" --draft=false --prerelease=false \
-      --latest="$platest"
-    # A generic tag is a moving pointer: re-point it at the current target
-    # so /tags (and the release's commit context) reflects the LAST
-    # publication, not the first one. Force is required to move a ref.
-    tag_sha="$(gh api "repos/$repo/commits/$target" --jq .sha)"
-    gh api -X PATCH "repos/$repo/git/refs/tags/$ptag" \
-      -f sha="$tag_sha" -F force=true >/dev/null
-    echo "tag $ptag moved to $target ($tag_sha)"
+if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+  if [ "$tag" = "stock" ]; then
+    echo "== updating the stock channel release ($repo) =="
+    # the ROM channel: same asset name is replaced, notes refreshed
+    gh release upload "$tag" "$asset" --repo "$repo" --clobber
+    gh release edit "$tag" --repo "$repo" --title "$title" \
+      --notes-file "$notes" --draft=false --prerelease=false \
+      --latest=false
+    echo "stock channel updated: $tag"
   else
-    echo "== creating release $ptag ($repo) =="
-    gh release create "$ptag" \
-      --repo "$repo" \
-      --target "$target" \
-      --title "$ptitle" \
-      --notes-file "$pnotes" \
-      --latest="$platest" \
-      "$asset"
+    # a firmware tag is immutable history: the same revision tag only
+    # legitimately exists if THIS build is the bytes already published
+    # (retry after a release-job failure). Anything else is a mistake.
+    published="$(gh release view "$tag" --repo "$repo" \
+      --json assets --jq '.assets[0].digest // "none"')"
+    if [ "$published" = "sha256:$sum" ]; then
+      echo "release $tag already exists with these exact bytes — nothing to do"
+      exit 0
+    fi
+    die "release $tag exists with different bytes ($published != sha256:$sum) — firmware releases are append-only; use a new tag"
   fi
-
-  # verify-after-publish: exit code is not the end. The release must be
-  # published, have exactly one asset, and that asset must be these bytes.
-  # jq is the gh-bundled expression engine, also available on the runner.
-  local verify
-  verify="$(gh release view "$ptag" --repo "$repo" \
-    --json isDraft,assets \
-    --jq '.isDraft, (.assets | length), .assets[0].name, .assets[0].digest')"
-  mapfile -t v <<< "$verify"
-  [ "${v[0]}" = false ] || die "release $ptag is not published"
-  [ "${v[1]}" = 1 ] || die "expected exactly 1 asset on $ptag, got ${v[1]}"
-  [ "${v[2]}" = "$asset_name" ] \
-    || die "asset name mismatch on $ptag (expected $asset_name, got ${v[2]})"
-  [ "${v[3]}" = "sha256:$sum" ] \
-    || die "asset digest does not match local sha256 $sum (got ${v[3]})"
-  echo "release verified: $ptag, asset $asset_name, sha256 $sum"
-}
-
-publish "$tag" "$title" "$notes" "$latest"
-
-# history twin: same bytes at a revision tag, never Latest
-if [ -n "${HIST_TAG:-}" ] && [ "$HIST_TAG" != "$tag" ]; then
-  [ -f "${HIST_NOTES:?HIST_TAG set but HIST_NOTES missing}" ] \
-    || die "no such HIST_NOTES file: $HIST_NOTES"
-  publish "$HIST_TAG" "${HIST_TITLE:-$title}" "$HIST_NOTES" false
+else
+  echo "== creating release $tag ($repo) =="
+  gh release create "$tag" \
+    --repo "$repo" \
+    --target "$target" \
+    --title "$title" \
+    --notes-file "$notes" \
+    --latest="$latest" \
+    "$asset"
 fi
+
+# verify-after-publish: exit code is not the end. The release must be
+# published, have exactly one asset, and that asset must be these bytes.
+# jq is the gh-bundled expression engine, also available on the runner.
+verify="$(gh release view "$tag" --repo "$repo" \
+  --json isDraft,assets \
+  --jq '.isDraft, (.assets | length), .assets[0].name, .assets[0].digest')"
+mapfile -t v <<< "$verify"
+[ "${v[0]}" = false ] || die "release $tag is not published"
+[ "${v[1]}" = 1 ] || die "expected exactly 1 asset on $tag, got ${v[1]}"
+[ "${v[2]}" = "$asset_name" ] \
+  || die "asset name mismatch on $tag (expected $asset_name, got ${v[2]})"
+[ "${v[3]}" = "sha256:$sum" ] \
+  || die "asset digest does not match local sha256 $sum (got ${v[3]})"
+echo "release verified: $tag, asset $asset_name, sha256 $sum"

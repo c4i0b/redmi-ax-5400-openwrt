@@ -117,7 +117,7 @@ just release firmware/<date>/patched.bin
 ```
 
 `tools/release.sh` gates (healthy boot, deterministic ECC re-verification),
-assembles the notes and updates the generic `openwrt` release — runbook
+assembles the notes and creates the `openwrt-<rev>` release — runbook
 and template in `docs/release-policy.md`. Notes record the revision, the
 sha256 and the workaround status (applied/dropped, with reasons).
 §2–§3 can alternatively run in CI (the firmware-release workflow,

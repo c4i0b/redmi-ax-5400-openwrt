@@ -36,7 +36,8 @@ and `references/build-trees.md` under
   everything else is ephemeral.
 - `tools/publish-release.sh` — shared GitHub Release create/update/verify
   logic, used by `tools/release.sh`, the stock ROM runbook and the CI
-  workflow at the generic `openwrt`/`stock` tags.
+  workflow at the `openwrt-<rev>` (append-only) and `stock` (channel)
+  tags.
 - `tools/notes.sh` — shared release-notes generator (`ci`, `device`,
   `stock`); tree provenance comes from `build/`, never transcribed.
 

@@ -11,18 +11,15 @@ the summary. Run gh host-side (credentials rule of the tooling model:
 | Tag | When | Contents | Mutable? |
 | --- | --- | --- | --- |
 | `stock-backup-*` | the pre-flash NAND dump — never published, local only (rationale below) | (local copies: `backups/`, `dist/`) | never publish; never re-dump |
-| `stock` | always the archived return-to-stock ROM | the official Xiaomi ROM, vanilla (MD5-verified against the published checksum); version and MD5 in the notes | mutable: replaced when the ROM version changes; publishable at any visibility (no device-unique data) |
-| `openwrt` | after every **successful** upgrade (or CI build) | the current firmware image; revision, sha256, patches and workaround state in the notes | mutable: each publication replaces the asset and notes in place; GitHub "Latest" |
-| `openwrt-<rev>` | created alongside every `openwrt` publication, with the SAME asset/notes naming the revision (e.g. `openwrt-r0-a396f38`) | the release history: one image per base revision, so old builds stay downloadable after `openwrt` moves on | never "Latest"; updated in place only if the same revision is rebuilt |
+| `stock` | the archived return-to-stock ROM channel | the official Xiaomi ROM, vanilla (MD5-verified against the published checksum); version and MD5 in the notes | the ONE mutable release: replaced in place when the ROM version changes; publishable at any visibility (no device-unique data); never "Latest" |
+| `openwrt-<rev>` | ONE release per successful upgrade or CI build, e.g. `openwrt-r0-a396f38` | the firmware image for that revision; revision, sha256, patches and workaround state in the notes | APPEND-ONLY: created once, never updated or moved; GitHub marks the newest "Latest" automatically |
 
-`stock` / `openwrt` tags stay generic so links never rot. The
-revision/version lives in the release title and notes (and in the
-`openwrt-<rev>` tag name), never in the generic tag. On every update
-`tools/publish-release.sh` re-points the generic tag at the commit that
-produced the release (the CI run's commit; locally the target ref), so
-`/tags` shows the last publication, not the first one. `openwrt` is the
-repository's "Latest" release, `stock` and `openwrt-<rev>` are set
-`--latest=false`.
+Append-only is the standard model (Bazzite/ublue, OpenWrt, most
+projects): every build stays downloadable forever, and
+`releases/latest` is the stable download pointer — no generic
+mutable tag to maintain. `tools/publish-release.sh` enforces it: a
+firmware tag may only be re-created with the exact same bytes (release
+job retry); anything else is a hard error.
 
 ## Privacy (hard rule)
 
@@ -53,7 +50,7 @@ only builds the pinned `build/` manifest as-is.
 | ESMT ECC patch (image) | openwrt/openwrt#26663 closed AND DTS derives ECC from OOB size (verify the DTB in the image, `firmware-upgrade.md` §1) | flash the official image unpatched; release notes say "no patch applied, #26663 fixed" | patch with `tools/ecc/_fitpatch.py` (25 bytes, DTB hashes), release the **patched** image |
 | WAN PHY (fixed upstream) | kernel 6.18.65+ (the fix is in the base) AND `eth0` carrier 1 + RX > 0 at first boot with no local patch (`firmware-upgrade.md` §5) | nothing to carry; notes say "WAN fix in main (6.18.65+)" | only if the base predates 6.18.65: carry `17baf30a0e64` again in `build/patches/` |
 
-## Creating or updating the `openwrt` release (automated)
+## Creating the `openwrt-<rev>` release (automated)
 
 After §5–§6b pass (flash succeeded, boot verified, restore runbook
 `post-flash-restore.md` completed, workarounds re-checked and re-applied
@@ -75,9 +72,9 @@ gates before publishing:
 2. the router is healthy RIGHT NOW: ecc errors 0 + eth0 carrier 1
    (§5 signature — no release for an unverified boot);
 3. `<rev>` is read from the router (`ubus call system board`) and kept in
-   the notes/title; publication targets the generic `openwrt` tag. An
-   existing release is UPDATED in place and stale assets are pruned, so
-   the tag always has exactly one downloadable image;
+   the notes/title; publication targets `openwrt-<rev>` — created once,
+   never updated (append-only; `releases/latest` stays the stable
+   pointer);
 4. `just ecc-patch original.bin` is re-run and must reproduce the exact
    bytes of the image being released — verified by the shared checker
    `tools/ecc/report_check.sh` (one implementation, also the CI release
@@ -87,16 +84,16 @@ gates before publishing:
    and the bug-status flags (defaults: ECC still open, WAN fixed — pass
    the flags when the matrix says otherwise);
 6. publishing is delegated to `tools/publish-release.sh`, shared with
-   CI: it creates or updates the release and verifies it is published,
-   has exactly one asset, and that the asset digest matches the local
-   sha256; then it republishes the same asset at `openwrt-<rev>`
-   (`HIST_TAG`/`HIST_NOTES`) with `--latest=false`, so old builds stay
-   downloadable after `openwrt` moves on.
+   CI: it creates the release (append-only) and verifies it is
+   published, has exactly one asset, and that the asset digest matches
+   the local sha256. If the revision tag already exists with these exact
+   bytes (release-job retry) it is a no-op; different bytes are a hard
+   error.
 
 `--dry-run` prints the notes without publishing anything. The local asset
 is named `openwrt-<rev>-sysupgrade-ecc-patched.bin` (explicitly marked
 patched — never the official artifact name); the CI asset carries the
-build target name. Each publication replaces the previous asset.
+build target name.
 
 ### Notes template
 
@@ -161,8 +158,8 @@ of that tree state:
 
 `just check` (build-manifest-check.sh) refuses any drift between the
 local tree and `build/`, so CI always rebuilds what the runbook builds.
-The run updates the generic `openwrt` release in place and fails on any
-defconfig guard (the dash device symbol, feed packages lost).
+The run creates the `openwrt-<rev>` release (append-only) and fails on
+any defconfig guard (the dash device symbol, feed packages lost).
 
 Sequence for an upgrade via CI (replaces §2–§3 of the runbook, §4–§6b
 stay local and unchanged):
@@ -198,5 +195,5 @@ re-run `just check`.
   from the release (verify sha256 after download).
 - `dist/` is scratch for bundles; never commit it.
 - `MANIFEST.sha256` covers the local dump and the images kept in
-  `firmware/`. The published asset hash lives in the `openwrt` release
-  notes; there is no rolling manifest.
+  `firmware/`. The published asset hash lives in each `openwrt-<rev>`
+  release notes; there is no rolling manifest.

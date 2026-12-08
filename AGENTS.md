@@ -123,15 +123,15 @@ release creation commands and notes template — lives in
 - `stock` — the archived official Xiaomi ROM, vanilla (current version
   and MD5 in the notes). No device-unique data; fine at any visibility.
   Mutable: replaced when the ROM version changes.
-- `openwrt` — the current firmware image, updated after every
-  **successful** upgrade or CI build; revision, sha256 and workaround
-  status (applied/dropped and why) in the notes. GitHub "Latest". Each
-  publication also lands at `openwrt-<rev>` (never Latest) so old
-  builds stay downloadable. `just release` and the
-  CI workflow update it in place via `tools/publish-release.sh`.
+- `openwrt-<rev>` — ONE firmware release per successful upgrade or CI
+  build, append-only (created once, never updated: the Bazzite/ublue
+  model); revision, sha256 and workaround status (applied/dropped and
+  why) in the notes. GitHub marks the newest "Latest" and
+  `releases/latest` is the stable download pointer. `just release` and
+  the CI workflow publish it via `tools/publish-release.sh`.
 - Visibility: any release is publishable as long as no asset carries
   device-identifying or credential data (criterion re-checked at every
-  release; current releases `stock` and `openwrt` are clean). The
+  release; `stock` and the firmware assets are clean). The
   stock dump is NEVER published at any visibility: it stays local
   (`backups/` + `dist/`).
 - Rationale: the ECC workaround is re-evaluated at each upgrade, but

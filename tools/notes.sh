@@ -9,7 +9,7 @@
 # usage: notes.sh <ci|device> <tag> <shipped-sha256> <ecc-report>
 #        notes.sh stock <rom-file> <version> [tag]
 # env (all optional):
-#   REV             revision, required with a generic tag (`openwrt`)
+#   REV             revision, required when the tag does not embed it
 #   ASSET           asset filename (default: per mode)
 #   DATE            verification date, "device" mode (default: today)
 #   ECC_STATUS      #26663 status line (device mode)

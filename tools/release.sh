@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Update the generic `openwrt` release with the image RUNNING on the
-# router (release-policy.md, "Creating an `openwrt` release"). Automates
+# Create the openwrt-<rev> release for the image RUNNING on the
+# router (release-policy.md, "Creating the `openwrt-<rev>` release"). Automates
 # §7 of docs/firmware-upgrade.md. HOST-SIDE on purpose: gh and ssh are
 # credentials and stay off the container (docs/tooling.md); the ECC
 # re-verification is delegated to `just ecc-patch` (container).
@@ -81,7 +81,6 @@ echo "rev=$rev ecc_errors=$ecc carrier=$carrier"
 [ "$carrier" = 1 ] || die "eth0 carrier is $carrier — WAN not up, no release"
 [[ "$rev" =~ ^r[0-9]+-[0-9a-f]+$ ]] || die "unexpected revision from the router: '$rev'"
 
-tag="${tag:-openwrt}"
 asset="${asset:-openwrt-${rev}-sysupgrade-ecc-patched.bin}"
 
 # --- gate 4: deterministic ECC re-verification -----------------------------
@@ -102,6 +101,8 @@ fi
 
 # --- notes: shared generator (tools/notes.sh, also used by CI) -----
 sum="$before"
+# append-only: one release per revision, GitHub marks the newest Latest
+tag="${tag:-openwrt-$rev}"
 notes="$tmpdir/notes.md"
 REV="$rev" ECC_STATUS="$ecc_status" WAN_STATUS="$wan_status" \
   bash "$REPO/tools/notes.sh" device "$tag" "$sum" \
@@ -110,20 +111,9 @@ if [ -n "$notes_extra" ]; then
   { echo; echo '---'; echo; cat "$notes_extra"; } >> "$notes"
 fi
 
-# history twin: same asset at a revision tag (release-policy.md taxonomy)
-hist_tag="openwrt-$rev"
-hist_notes="$tmpdir/notes-hist.md"
-REV="$rev" ECC_STATUS="$ecc_status" WAN_STATUS="$wan_status" \
-  bash "$REPO/tools/notes.sh" device "$hist_tag" "$sum" \
-    "$tmpdir/ecc-report.txt" > "$hist_notes"
-if [ -n "$notes_extra" ]; then
-  { echo; echo '---'; echo; cat "$notes_extra"; } >> "$hist_notes"
-fi
-
 if [ "$dry" = 1 ]; then
   echo
-  echo "DRY RUN — would publish release '$tag' (+ history '$hist_tag')"
-  echo "with asset '$asset'"
+  echo "DRY RUN — would publish release '$tag' with asset '$asset'"
   echo "===== notes ====="
   cat "$notes"
   exit 0
@@ -131,6 +121,5 @@ fi
 
 upload="$tmpdir/$asset"
 cp "$image" "$upload"
-HIST_TAG="$hist_tag" HIST_NOTES="$hist_notes" \
-  bash "$REPO/tools/publish-release.sh" "$tag" \
-    "OpenWrt $rev (ECC-patched)" "$notes" "$upload"
+bash "$REPO/tools/publish-release.sh" "$tag" \
+  "OpenWrt $rev (ECC-patched)" "$notes" "$upload"
