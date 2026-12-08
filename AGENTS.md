@@ -124,8 +124,10 @@ release creation commands and notes template — lives in
   and MD5 in the notes). No device-unique data; fine at any visibility.
   Mutable: replaced when the ROM version changes.
 - `openwrt` — the current firmware image, updated after every
-  **successful** upgrade or CI build: revision, sha256 and workaround
-  status (applied/dropped and why) in the notes. `just release` and the
+  **successful** upgrade or CI build; revision, sha256 and workaround
+  status (applied/dropped and why) in the notes. GitHub "Latest". Each
+  publication also lands at `openwrt-<rev>` (never Latest) so old
+  builds stay downloadable. `just release` and the
   CI workflow update it in place via `tools/publish-release.sh`.
 - Visibility: any release is publishable as long as no asset carries
   device-identifying or credential data (criterion re-checked at every

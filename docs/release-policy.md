@@ -12,18 +12,17 @@ the summary. Run gh host-side (credentials rule of the tooling model:
 | --- | --- | --- | --- |
 | `stock-backup-*` | the pre-flash NAND dump — never published, local only (rationale below) | (local copies: `backups/`, `dist/`) | never publish; never re-dump |
 | `stock` | always the archived return-to-stock ROM | the official Xiaomi ROM, vanilla (MD5-verified against the published checksum); version and MD5 in the notes | mutable: replaced when the ROM version changes; publishable at any visibility (no device-unique data) |
-| `openwrt` | after every **successful** upgrade (or CI build) | the current firmware image; revision, sha256, patches and workaround state in the notes | mutable: each publication replaces the asset and notes in place |
+| `openwrt` | after every **successful** upgrade (or CI build) | the current firmware image; revision, sha256, patches and workaround state in the notes | mutable: each publication replaces the asset and notes in place; GitHub "Latest" |
+| `openwrt-<rev>` | created alongside every `openwrt` publication, with the SAME asset/notes naming the revision (e.g. `openwrt-r0-a396f38`) | the release history: one image per base revision, so old builds stay downloadable after `openwrt` moves on | never "Latest"; updated in place only if the same revision is rebuilt |
 
-A milestone (bug fixed/validated, major restructure) can be tagged
-`<name>-YYYY-MM-DD` with the changelog as notes and no assets; git history
-is the changelog, so create one only if it is worth a pointer.
-
-Tags stay generic so links never rot. The revision/version lives in the
-release title and notes, never in the tag. On every update
-`tools/publish-release.sh` re-points the tag at the commit that produced
-the release (the CI run's commit; locally the target ref), so `/tags`
-shows the last publication, not the first one. `openwrt` is the repository's
-"Latest" release, `stock` is set `--latest=false`.
+`stock` / `openwrt` tags stay generic so links never rot. The
+revision/version lives in the release title and notes (and in the
+`openwrt-<rev>` tag name), never in the generic tag. On every update
+`tools/publish-release.sh` re-points the generic tag at the commit that
+produced the release (the CI run's commit; locally the target ref), so
+`/tags` shows the last publication, not the first one. `openwrt` is the
+repository's "Latest" release, `stock` and `openwrt-<rev>` are set
+`--latest=false`.
 
 ## Privacy (hard rule)
 
@@ -90,7 +89,9 @@ gates before publishing:
 6. publishing is delegated to `tools/publish-release.sh`, shared with
    CI: it creates or updates the release and verifies it is published,
    has exactly one asset, and that the asset digest matches the local
-   sha256.
+   sha256; then it republishes the same asset at `openwrt-<rev>`
+   (`HIST_TAG`/`HIST_NOTES`) with `--latest=false`, so old builds stay
+   downloadable after `openwrt` moves on.
 
 `--dry-run` prints the notes without publishing anything. The local asset
 is named `openwrt-<rev>-sysupgrade-ecc-patched.bin` (explicitly marked

@@ -110,9 +110,20 @@ if [ -n "$notes_extra" ]; then
   { echo; echo '---'; echo; cat "$notes_extra"; } >> "$notes"
 fi
 
+# history twin: same asset at a revision tag (release-policy.md taxonomy)
+hist_tag="openwrt-$rev"
+hist_notes="$tmpdir/notes-hist.md"
+REV="$rev" ECC_STATUS="$ecc_status" WAN_STATUS="$wan_status" \
+  bash "$REPO/tools/notes.sh" device "$hist_tag" "$sum" \
+    "$tmpdir/ecc-report.txt" > "$hist_notes"
+if [ -n "$notes_extra" ]; then
+  { echo; echo '---'; echo; cat "$notes_extra"; } >> "$hist_notes"
+fi
+
 if [ "$dry" = 1 ]; then
   echo
-  echo "DRY RUN — would publish release '$tag' with asset '$asset'"
+  echo "DRY RUN — would publish release '$tag' (+ history '$hist_tag')"
+  echo "with asset '$asset'"
   echo "===== notes ====="
   cat "$notes"
   exit 0
@@ -120,5 +131,6 @@ fi
 
 upload="$tmpdir/$asset"
 cp "$image" "$upload"
-bash "$REPO/tools/publish-release.sh" "$tag" \
-  "OpenWrt $rev (ECC-patched)" "$notes" "$upload"
+HIST_TAG="$hist_tag" HIST_NOTES="$hist_notes" \
+  bash "$REPO/tools/publish-release.sh" "$tag" \
+    "OpenWrt $rev (ECC-patched)" "$notes" "$upload"

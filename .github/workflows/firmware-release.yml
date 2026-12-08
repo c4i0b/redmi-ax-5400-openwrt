@@ -60,6 +60,7 @@ jobs:
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       title: ${{ steps.resolve.outputs.title }}
+      hist_tag: ${{ steps.resolve.outputs.hist_tag }}
       asset: ${{ steps.resolve.outputs.asset }}
       artifact: ${{ steps.resolve.outputs.artifact }}
     env:
@@ -87,6 +88,8 @@ jobs:
           REV="r0-$SHORT_REV"
           TAG="${IN_TAG:-openwrt}"
           TITLE="OpenWrt $REV (ECC-patched)"
+          # history twin: same asset at a revision tag, never Latest
+          HIST_TAG="openwrt-$REV"
           ASSET="openwrt-qualcommax-ipq50xx"
           ASSET="${ASSET}-xiaomi_redmi-ax5400-squashfs-sysupgrade"
           ARTIFACT="firmware-r0-$SHORT_REV"
@@ -99,11 +102,13 @@ jobs:
             echo "REV=$REV"
             echo "TAG=$TAG"
             echo "TITLE=$TITLE"
+            echo "HIST_TAG=$HIST_TAG"
             echo "ASSET=$ASSET"
             echo "MANIFEST_HASH=$MANIFEST_HASH"
           } >> "$GITHUB_ENV"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "title=$TITLE" >> "$GITHUB_OUTPUT"
+          echo "hist_tag=$HIST_TAG" >> "$GITHUB_OUTPUT"
           echo "asset=$ASSET" >> "$GITHUB_OUTPUT"
           echo "artifact=$ARTIFACT" >> "$GITHUB_OUTPUT"
           echo "base: $BASE_REV  rev: $REV  tag: $TAG  (dry_run=$IN_DRY_RUN)"
@@ -237,6 +242,11 @@ jobs:
           EXTRA_NOTES="$IN_EXTRA_NOTES" \
           bash tools/notes.sh ci "$TAG" "$SUM" "$OUT/ecc-report.txt" \
             > "$OUT/notes.md"
+          # history twin: same notes naming the revision tag
+          GITHUB_RUN_URL="$RUN_URL/$GITHUB_RUN_ID" \
+          EXTRA_NOTES="$IN_EXTRA_NOTES" \
+          bash tools/notes.sh ci "$HIST_TAG" "$SUM" "$OUT/ecc-report.txt" \
+            > "$OUT/notes-hist.md"
           cat "$OUT/notes.md"
 
       - name: "upload the build outputs as run artifact"
@@ -273,6 +283,7 @@ jobs:
     env:
       TAG: ${{ needs.build.outputs.tag }}
       TITLE: ${{ needs.build.outputs.title }}
+      HIST_TAG: ${{ needs.build.outputs.hist_tag }}
       ASSET: ${{ needs.build.outputs.asset }}
       ARTIFACT: ${{ needs.build.outputs.artifact }}
     steps:
@@ -316,6 +327,9 @@ jobs:
           # the tag/release must point at the commit that built this
           # image, not at whatever master is when the release job runs
           TARGET: ${{ github.sha }}
+          # history twin: same asset at openwrt-<rev>, never Latest
+          HIST_TAG: ${{ needs.build.outputs.hist_tag }}
+          HIST_NOTES: ${{ runner.temp }}/release/notes-hist.md
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/release"
